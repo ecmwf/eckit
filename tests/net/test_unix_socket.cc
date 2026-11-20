@@ -119,7 +119,7 @@ CASE("A path that is not a socket is refused, and left alone") {
     LocalPathName path = socketPath();
     ::close(::open(path.localPath(), O_CREAT | O_WRONLY, 0644));
 
-    EXPECT_THROWS_AS(UnixSocketServer{path}, FailedSystemCall);
+    EXPECT_THROWS_AS(UnixSocketServer{path}, AssertionFailed);
     EXPECT(path.exists());
     ::unlink(path.localPath());
 }

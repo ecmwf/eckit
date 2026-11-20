@@ -23,12 +23,15 @@ namespace eckit::net {
 UnixSocketServer::UnixSocketServer(const LocalPathName& path, int backlog) : owner_(0) {
     sockaddr_un addr = address(path);
 
+    // Servers create the lock file, and never remove it
+    lock_ = FileFlock(path + ".lock", true);
+
     // Exclusive while starting: fails if another server, or any client, still holds the lock
     if (!lock_.tryLockExclusive()) {
         throw FailedSystemCall("lock " + lock_.path().path(), Here(), EWOULDBLOCK);
     }
 
-    // Nothing else holds the lock, so a socket left at the path is stale. Anything else is left for bind to refuse.
+    // Nothing else holds the lock, so a socket left at the path is stale. Anything else is refused, and left alone.
     if (path.exists()) {
         ASSERT(path.isSocket());
         path.unlink();

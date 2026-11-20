@@ -20,7 +20,7 @@ namespace eckit::net {
 UnixSocket::UnixSocket() : socket_(-1), path_("") {}
 
 UnixSocket::UnixSocket(int socket, const LocalPathName& path) :
-    socket_(socket), path_(path), lock_(path + ".lock") {}
+    socket_(socket), path_(path) {}
 
 UnixSocket::~UnixSocket() {
     close();

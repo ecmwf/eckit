@@ -677,6 +677,8 @@ list( APPEND eckit_net_srcs
     net/Socket.h
     net/SocketOptions.cc
     net/SocketOptions.h
+    net/SocketStreamBase.cc
+    net/SocketStreamBase.h
     net/TCPClient.cc
     net/TCPClient.h
     net/TCPServer.cc

@@ -10,3 +10,7 @@ ecbuild_add_test( TARGET  eckit_test_net_netservice_limiter
 ecbuild_add_test( TARGET      eckit_test_unix_socket
                   SOURCES     test_unix_socket.cc
                   LIBS        eckit )
+
+ecbuild_add_test( TARGET      eckit_test_socket_stream
+                  SOURCES     test_socket_stream.cc
+                  LIBS        eckit )

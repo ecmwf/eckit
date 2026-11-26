@@ -35,6 +35,8 @@ list(APPEND eckit_geo_srcs
     Range.h
     Search.cc
     Search.h
+    TangentPlane.cc
+    TangentPlane.h
     Trace.cc
     Trace.h
     area/BoundingBox.cc

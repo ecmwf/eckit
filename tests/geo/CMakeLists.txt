@@ -85,6 +85,7 @@ foreach(_test
         range
         search_height
         sh
+        tangent_plane
         util)
     eckit_geo_add_test(${_test})
 endforeach()

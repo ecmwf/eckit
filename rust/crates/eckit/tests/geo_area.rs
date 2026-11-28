@@ -70,8 +70,11 @@ const LCC: &str = r#"{"x":[0,120000,2500],"y":[0,170000,2500],"false_xy":[60000.
 fn bbox_spec_is_normalised() {
     for ((n, w, s, e), expected) in [
         ((90.0, 0.0, -90.0, 360.0), r#"{"area":[90,0,-90,360]}"#),
-        // 99 and 42 turns around
-        ((10.0, 35_641.0, 0.0, 15_130.0), r#"{"area":[10,1,0,10]}"#),
+        // 99 and 42 turns around: the west as given, the east in [west, west + 360[
+        (
+            (10.0, 35_641.0, 0.0, 15_130.0),
+            r#"{"area":[10,35641,0,35650]}"#,
+        ),
     ] {
         let bbox = bbox(n, w, s, e);
         assert_eq!(bbox.spec().to_json_str().expect("json"), expected);

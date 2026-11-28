@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 
+#include <unistd.h>
+
 #include <memory>
 #include <string>
 #include <vector>
@@ -19,6 +21,7 @@
 #include "eckit/geo/search/KDTree.h"
 #include "eckit/geo/search/KDTreeCache.h"
 #include "eckit/geo/search/KDTreeMemory.h"
+#include "eckit/log/Log.h"
 #include "eckit/spec/Custom.h"
 #include "eckit/testing/Test.h"
 
@@ -70,6 +73,14 @@ CASE("read-only cache: cache files only found, otherwise computed in memory, and
     provision(root, *grid, *area, provisioned);
 
     read_only(root, true);
+    if (::access(root.localPath(), W_OK) == 0) {
+        // a directory without write permissions is writable by root (e.g. in CI containers)
+        Log::warning() << "read-only cache: '" << root << "' is writable whatever its permissions, skipped"
+                       << std::endl;
+        read_only(root, false);
+        return;
+    }
+
     const auto files = listing(root);
 
     EXPECT(LibEcKitGeo::cacheReadablePaths() == paths);

@@ -201,9 +201,10 @@ impl Grid {
     ///
     /// Grids shipped as data files (ORCA, FESOM, ICON) are described by an
     /// entry in eckit's shared grid catalog, keyed by uid, which carries what
-    /// the gridSpec does not: the data URL, shape and arrangement. For
-    /// every other grid the entry is the grid's own canonical spec, so the
-    /// catalog is never empty and compares equal to [`Grid::spec`].
+    /// the gridSpec does not: the data URL, shape and arrangement. Named
+    /// grids (e.g. O16) have their registered entry, with their type and
+    /// uid; for every other grid the entry is the grid's own canonical spec,
+    /// so the catalog is never empty.
     ///
     /// The view borrows the entry the grid caches, like [`Grid::spec`]; the
     /// lookup runs once, on first call.
@@ -214,7 +215,7 @@ impl Grid {
     /// let grid = eckit::Grid::from_name("O16")?;
     /// let catalog = grid.catalog()?;
     /// assert_eq!(catalog.get::<String>("grid")?, "O16");
-    /// assert_eq!(catalog.to_json_str()?, grid.spec().to_json_str()?);
+    /// assert_eq!(catalog.get::<String>("type")?, "reduced_gg");
     /// # Ok(())
     /// # }
     /// ```

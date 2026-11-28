@@ -26,7 +26,7 @@ def test_inverse_distance_weighting():
     field = lat  # a field of latitudes
 
     index, distance = grid.search().search_knn((10.3, 45.4), 4, distance=True)
-    weights = 1 / distance
+    weights = [1 / d for d in distance]
     value = sum(w * field[i] for i, w in zip(index, weights)) / sum(weights)
 
     assert 45 < value < 46

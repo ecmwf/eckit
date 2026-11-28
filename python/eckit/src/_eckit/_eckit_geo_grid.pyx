@@ -31,7 +31,7 @@ cdef vector[double] _doubles(values) except *:
     try:
         import numpy as np
     except ImportError:  # numpy is optional
-        return [float(v) for v in values]
+        return [float(x) for x in values]
 
     cdef const double[::1] a = np.ascontiguousarray(values, dtype=np.float64).ravel()
     cdef vector[double] v

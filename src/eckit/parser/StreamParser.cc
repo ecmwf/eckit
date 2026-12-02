@@ -13,10 +13,14 @@
 /// @date Sep 2012
 
 #include "eckit/parser/StreamParser.h"
-#include "eckit/os/BackTrace.h"
-#include "eckit/utils/Translator.h"
 
-#include "eckit/log/Log.h"
+#include <cctype>
+#include <cstdlib>
+#include <ctime>
+#include <sstream>
+
+#include "eckit/eckit_version.h"
+#include "eckit/runtime/Main.h"
 
 
 namespace eckit {
@@ -92,7 +96,7 @@ char StreamParser::next(bool spaces) {
     for (;;) {
         char c = _get();
         if (_eof()) {
-            throw StreamParser::Error(std::string("StreamParser::next reached eof"));
+            error("unexpected end of input");
         }
 
         if (comments_ && comment_.find(c) != comment_.end()) {
@@ -100,7 +104,7 @@ char StreamParser::next(bool spaces) {
                 _get();
             }
             if (_eof()) {
-                throw StreamParser::Error(std::string("StreamParser::next reached eof"));
+                error("unexpected end of input");
             }
             return next(spaces);
         }
@@ -112,11 +116,111 @@ char StreamParser::next(bool spaces) {
     }
 }
 
+namespace {
+
+bool decorationEnabled() {
+    const char* e = std::getenv("ECKIT_EXCEPTION_DECORATION");
+    return !(e && (std::string(e) == "0" || std::string(e) == "false" || std::string(e) == "off"));
+}
+
+std::string mpiRank() {
+    for (const char* var : {"OMPI_COMM_WORLD_RANK", "PMI_RANK", "PMIX_RANK", "SLURM_PROCID", "MV2_COMM_WORLD_RANK"}) {
+        const char* v = std::getenv(var);
+        if (v && *v) {
+            return v;
+        }
+    }
+    return {};
+}
+
+std::string decoration() {
+    std::ostringstream oss;
+
+    char buf[32] = {0};
+    std::time_t now = std::time(nullptr);
+    std::tm tm{};
+    ::localtime_r(&now, &tm);
+    std::strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M:%S", &tm);
+
+    std::string sha = eckit_git_sha1();
+    sha             = sha.empty() ? std::string(eckit_version_str()) : sha.substr(0, 7);
+
+    std::string host;
+    try {
+        host = Main::hostname();
+    }
+    catch (...) {
+        host = "unknown";
+    }
+
+    oss << "[ERROR][" << buf << "][eckit::" << sha << "][" << host;
+    std::string rank = mpiRank();
+    if (!rank.empty()) {
+        oss << "::" << rank;
+    }
+    oss << "] ";
+    return oss.str();
+}
+
+std::string formatError(const std::string& what, size_t line, size_t column, const std::string& source,
+                        const std::string& format) {
+    std::ostringstream oss;
+    if (decorationEnabled()) {
+        oss << decoration();
+    }
+    oss << (format.empty() ? "Parse" : format + " parse") << " error";
+    if (!source.empty()) {
+        oss << " in " << source;
+    }
+    if (line) {
+        oss << " at line " << line;
+        if (column) {
+            oss << ", column " << column;
+        }
+    }
+    oss << ": " << what;
+    return oss.str();
+}
+
+}  // namespace
+
+std::string StreamParser::errorMessage(const std::string& what, size_t line, size_t column) const {
+    return formatError(what, line, column, source_, formatName());
+}
+
+std::string StreamParser::describe(char c) {
+    switch (c) {
+        case 0:
+            return "end of input";
+        case '\n':
+            return "end of line";
+        case '\t':
+            return "tab";
+        case ' ':
+            return "space";
+        default:
+            break;
+    }
+    if (std::isprint(static_cast<unsigned char>(c))) {
+        return std::string("'") + c + "'";
+    }
+    std::ostringstream oss;
+    oss << "character 0x" << std::hex << static_cast<int>(static_cast<unsigned char>(c));
+    return oss.str();
+}
+
+void StreamParser::error(const std::string& what) const {
+    error(what, line_ + 1, pos_ + 1);
+}
+
+void StreamParser::error(const std::string& what, size_t line, size_t column) const {
+    throw StreamParser::Error(what, line, column, source_, formatName());
+}
+
 void StreamParser::consume(char c) {
     char n = next();
     if (c != n) {
-        throw StreamParser::Error(std::string("StreamParser::consume expecting '") + c + "', got '" + n + "'",
-                                  line_ + 1);
+        error("expected " + describe(c) + " but found " + describe(n));
     }
 }
 
@@ -127,12 +231,12 @@ void StreamParser::consume(const char* p) {
 }
 
 
-StreamParser::Error::Error(const std::string& what, size_t line) : Exception(what) {
-    if (line) {
-        std::ostringstream oss;
-        oss << "Line: " << line << " " << what;
-        reason(oss.str());
-    }
+StreamParser::Error::Error(const std::string& what, size_t line) : Error(what, line, 0) {}
+
+StreamParser::Error::Error(const std::string& what, size_t line, size_t column, const std::string& source,
+                           const std::string& format) :
+    Exception(what), message_(what), source_(source), line_(line), column_(column) {
+    reason(formatError(what, line, column, source, format));
 }
 
 //----------------------------------------------------------------------------------------------------------------------

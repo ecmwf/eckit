@@ -75,7 +75,7 @@ Value ObjectParser::parseNumber() {
             }
             break;
         default:
-            throw StreamParser::Error(std::string("ObjectParser::parseNumber invalid char '") + c + "'");
+            error("invalid number: unexpected " + describe(c));
     }
 
     if (peek() == '.') {
@@ -83,7 +83,7 @@ Value ObjectParser::parseNumber() {
         s += next();
         c = next();
         if (!isdigit(c)) {
-            throw StreamParser::Error(std::string("ObjectParser::parseNumber invalid char '") + c + "'");
+            error("invalid number: unexpected " + describe(c));
         }
         s += c;
         while (isdigit(peek())) {
@@ -104,7 +104,7 @@ Value ObjectParser::parseNumber() {
         }
 
         if (!isdigit(c)) {
-            throw StreamParser::Error(std::string("ObjectParser::parseNumber invalid char '") + c + "'");
+            error("invalid number: unexpected " + describe(c));
         }
         s += c;
         while (isdigit(peek())) {
@@ -210,8 +210,7 @@ Value ObjectParser::parseString(char quote) {
                     }
                     else {
                         comments_ = save;
-                        throw StreamParser::Error(std::string("ObjectParser::parseString invalid escaped char '") + c +
-                                                  "'");
+                        error("invalid escape sequence '\\" + std::string(1, c) + "' in string");
                     }
                     break;
             }
@@ -343,15 +342,7 @@ Value ObjectParser::parseJSON() {
             return parseNumber();
 
         default: {
-            std::ostringstream oss;
-            oss << parserName() << " ObjectParser::parseValue unexpected char ";
-            if (isprint(c) && !isspace(c)) {
-                oss << "'" << c << "'";
-            }
-            else {
-                oss << int(c);
-            }
-            throw StreamParser::Error(oss.str());
+            error("unexpected " + describe(c) + ", expected a value");
         }
     }
 }
@@ -363,15 +354,7 @@ Value ObjectParser::parse() {
     Value v = parseValue();
     char c  = peek();
     if (c != 0) {
-        std::ostringstream oss;
-        oss << parserName() << " ObjectParser::parseValue extra char ";
-        if (isprint(c) && !isspace(c)) {
-            oss << "'" << c << "'";
-        }
-        else {
-            oss << int(c);
-        }
-        throw StreamParser::Error(oss.str());
+        error("unexpected " + describe(c) + " after end of document");
     }
     return v;
 }

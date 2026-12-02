@@ -9,11 +9,19 @@
  */
 
 #include <cmath>
+#include <cstdlib>
+#include <fstream>
+#include <memory>
+#include <regex>
 
 #include "eckit/eckit_config.h"
 
+#include "eckit/config/YAMLConfiguration.h"
+#include "eckit/filesystem/PathName.h"
+
 #include "eckit/exception/Exceptions.h"
 #include "eckit/log/JSON.h"
+#include "eckit/parser/JSONParser.h"
 #include "eckit/parser/YAMLParser.h"
 
 #include "eckit/testing/Test.h"
@@ -697,6 +705,142 @@ a00: a zero
 }
 
 #endif
+
+
+//----------------------------------------------------------------------------------------------------------------------
+// Error reporting
+
+namespace {
+
+/// Run f, expect it to throw exception type E, and return its message
+template <typename E, typename F>
+std::string catchMessage(F f) {
+    try {
+        f();
+    }
+    catch (const E& e) {
+        std::cout << e.what() << std::endl;
+        return e.what();
+    }
+    throw eckit::SeriousBug("Expected exception was not thrown");
+}
+
+bool contains(const std::string& s, const std::string& sub) {
+    return s.find(sub) != std::string::npos;
+}
+
+struct EnvGuard {
+    EnvGuard(const EnvGuard&)            = delete;
+    EnvGuard& operator=(const EnvGuard&) = delete;
+
+    std::string name_;
+    bool had_;
+    std::string old_;
+    EnvGuard(const char* name, const char* value) : name_(name), had_(std::getenv(name) != nullptr) {
+        if (had_) {
+            old_ = std::getenv(name);
+        }
+        if (value) {
+            ::setenv(name, value, 1);
+        }
+        else {
+            ::unsetenv(name);
+        }
+    }
+    ~EnvGuard() {
+        if (had_) {
+            ::setenv(name_.c_str(), old_.c_str(), 1);
+        }
+        else {
+            ::unsetenv(name_.c_str());
+        }
+    }
+};
+
+}  // namespace
+
+CASE("yaml error: unknown alias reports line and column") {
+    EnvGuard deco("ECKIT_EXCEPTION_DECORATION", "0");
+    const char* text = "\nfoo: 1\nbar: *missing\n";
+    // Exception type is unchanged (UserError), only the message is improved
+    auto msg = catchMessage<eckit::UserError>([&] { YAMLParser::decodeString(text); });
+    EXPECT(contains(msg, "YAML parse error at line 3, column 6: unknown alias '*missing'"));
+}
+
+CASE("yaml error: bad indentation reports location of offending item") {
+    EnvGuard deco("ECKIT_EXCEPTION_DECORATION", "0");
+    const char* text = "foo: 1\n- x\n";
+    // Exception type is unchanged (SeriousBug), only the message is improved
+    auto msg = catchMessage<eckit::SeriousBug>([&] { YAMLParser::decodeString(text); });
+    EXPECT(contains(msg, "YAML parse error at line 2, column 1: unexpected sequence entry '-'"));
+    EXPECT(contains(msg, "key 'foo'"));
+}
+
+CASE("yaml error: file name is reported") {
+    EnvGuard deco("ECKIT_EXCEPTION_DECORATION", "0");
+    const std::string path = "eckit_test_yaml_error.yaml";
+    {
+        std::ofstream out(path);
+        out << "a: 1\nb: *nope\n";
+    }
+    auto msg = catchMessage<eckit::UserError>([&] { YAMLParser::decodeFile(path); });
+    std::remove(path.c_str());
+    EXPECT(contains(msg, "YAML parse error in " + PathName(path).fullName().asString() + " at line 2, column 4"));
+}
+
+CASE("yaml error: file name is reported via YAMLConfiguration") {
+    EnvGuard deco("ECKIT_EXCEPTION_DECORATION", "0");
+    const std::string path = "eckit_test_yaml_config_error.yaml";
+    {
+        std::ofstream out(path);
+        out << "a: 1\nb: *nope\n";
+    }
+    auto msg = catchMessage<eckit::UserError>([&] { YAMLConfiguration conf{PathName{path}}; });
+    std::remove(path.c_str());
+    EXPECT(contains(msg, "YAML parse error in " + PathName(path).fullName().asString() + " at line 2, column 4"));
+}
+
+CASE("json error: trailing garbage reports line and column") {
+    EnvGuard deco("ECKIT_EXCEPTION_DECORATION", "0");
+    try {
+        JSONParser::decodeString("{\"a\": 1} x");
+        EXPECT(false);
+    }
+    catch (const StreamParser::Error& e) {
+        std::cout << e.what() << std::endl;
+        EXPECT_EQUAL(e.line(), 1);
+        EXPECT_EQUAL(e.column(), 10);
+        EXPECT(std::string(e.what()).rfind("JSON parse error at line 1, column 10: unexpected 'x' after end of document",
+                                           0) == 0);
+    }
+}
+
+CASE("json: digits separated by spaces are read as one number (existing behaviour)") {
+    // Pre-existing parser behaviour that must be preserved: "1 2" is parsed as 12
+    Value v = JSONParser::decodeString("1 2");
+    EXPECT(v == Value(12));
+}
+
+CASE("parse error decoration with and without rank") {
+    EnvGuard deco("ECKIT_EXCEPTION_DECORATION", nullptr);
+    const char* text = "a: *missing\n";
+
+    std::vector<std::unique_ptr<EnvGuard>> clear;
+    for (const char* var : {"OMPI_COMM_WORLD_RANK", "PMI_RANK", "PMIX_RANK", "SLURM_PROCID", "MV2_COMM_WORLD_RANK"}) {
+        clear.emplace_back(new EnvGuard(var, nullptr));
+    }
+
+    const std::regex noRank(R"(\[ERROR\]\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\]\[eckit::[^\]]+\]\[[^\]:]+\] YAML parse error at line 1, column 4: )");
+    auto m1 = catchMessage<eckit::UserError>([&] { YAMLParser::decodeString(text); });
+    EXPECT(std::regex_search(m1, noRank));
+
+    {
+        EnvGuard rank("SLURM_PROCID", "42");
+        const std::regex withRank(R"(\[ERROR\]\[[^\]]+\]\[eckit::[^\]]+\]\[[^\]:]+::42\] YAML parse error)");
+        auto m2 = catchMessage<eckit::UserError>([&] { YAMLParser::decodeString(text); });
+        EXPECT(std::regex_search(m2, withRank));
+    }
+}
 
 //----------------------------------------------------------------------------------------------------------------------
 

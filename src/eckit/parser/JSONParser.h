@@ -33,6 +33,7 @@ private:
 
     virtual Value parseValue();
     virtual std::string parserName() const;
+    const char* formatName() const override { return "JSON"; }
 };
 
 

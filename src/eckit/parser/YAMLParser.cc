@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <fstream>
 
+#include "eckit/filesystem/PathName.h"
 #include "eckit/memory/Counted.h"
 #include "eckit/parser/YAMLParser.h"
 #include "eckit/types/Time.h"
@@ -29,6 +30,15 @@ struct YAMLItem : public Counted {
 
     long indent_;
     Value value_;
+    size_t line_   = 0;  // 1-based location of the item in the input (0 if unknown)
+    size_t column_ = 0;
+
+    /// Human readable description of the item for error messages
+    virtual std::string describe() const {
+        std::ostringstream oss;
+        oss << "value '" << value_ << "'";
+        return oss.str();
+    }
 
 
     virtual void print(std::ostream& s) const = 0;
@@ -89,6 +99,7 @@ struct YAMLItemEOF : public YAMLItem {
     virtual Value value(YAMLParser& parser) const { return Value(); }
 
     YAMLItemEOF() : YAMLItem(-1) {}
+    std::string describe() const override { return "end of input"; }
     virtual bool isEOF() const { return true; }
 };
 
@@ -130,6 +141,7 @@ struct YAMLItemStartDocument : public YAMLItem {
 
 
     YAMLItemStartDocument() : YAMLItem(-1) {}
+    std::string describe() const override { return "document start '---'"; }
 
 
     virtual bool isStartDocument() const { return true; }
@@ -162,6 +174,11 @@ struct YAMLItemAnchor : public YAMLItem {
     }
 
     YAMLItemAnchor(size_t indent, const Value& value) : YAMLItem(indent, value) {}
+    std::string describe() const override {
+        std::ostringstream oss;
+        oss << "anchor '&" << value_ << "'";
+        return oss.str();
+    }
 };
 
 struct YAMLItemReference : public YAMLItem {
@@ -170,9 +187,21 @@ struct YAMLItemReference : public YAMLItem {
         s << "YAMLItemReference[value=" << value_ << ", indent=" << indent_ << "]";
     }
 
-    virtual Value value(YAMLParser& parser) const { return parser.anchor(value_); }
+    virtual Value value(YAMLParser& parser) const {
+        if (!parser.hasAnchor(value_)) {
+            std::ostringstream oss;
+            oss << "unknown alias '*" << value_ << "': no anchor '&" << value_ << "' defined before this point";
+            throw eckit::UserError(parser.errorMessage(oss.str(), line_, column_));
+        }
+        return parser.anchor(value_);
+    }
 
     YAMLItemReference(size_t indent, const Value& value) : YAMLItem(indent, value) {}
+    std::string describe() const override {
+        std::ostringstream oss;
+        oss << "alias '*" << value_ << "'";
+        return oss.str();
+    }
 };
 
 struct YAMLItemKey : public YAMLItem {
@@ -185,10 +214,21 @@ struct YAMLItemKey : public YAMLItem {
     }
 
     YAMLItemKey(YAMLItem* item) : YAMLItem(item->indent_, item->value_) {
-
+        line_   = item->line_;
+        column_ = item->column_;
         YAMLItemLock lock(item);  // Trigger deletion
     }
 
+    std::string describe() const override {
+        std::ostringstream oss;
+        oss << "key '" << value_ << "'";
+        return oss.str();
+    }
+
+
+    static std::string unexpected(const YAMLParser& parser, const YAMLItem& item, const std::string& hint) {
+        return parser.errorMessage("unexpected " + item.describe() + " (" + hint + ")", item.line_, item.column_);
+    }
 
     void set(ValueMap& m, ValueList& l, const Value& k, const Value& v, bool unique = false) const {
 
@@ -231,7 +271,8 @@ struct YAMLItemKey : public YAMLItem {
                 set(_m, _l, key->value_, Value(), true);  // null
 
                 key = &parser.nextItem();
-                ASSERT(dynamic_cast<const YAMLItemKey*>(key));
+                ASSERT_MSG(dynamic_cast<const YAMLItemKey*>(key),
+                           unexpected(parser, *key, "expected another key of the same mapping"));
                 keyLock.set(key);
                 continue;
             }
@@ -270,7 +311,8 @@ struct YAMLItemKey : public YAMLItem {
 
             if (peek.indent_ == key->indent_) {
                 key = &parser.nextItem();
-                ASSERT(dynamic_cast<const YAMLItemKey*>(key));
+                ASSERT_MSG(dynamic_cast<const YAMLItemKey*>(key),
+                           unexpected(parser, *key, "expected another key of the same mapping"));
                 keyLock.set(key);
                 continue;
             }
@@ -294,9 +336,8 @@ struct YAMLItemKey : public YAMLItem {
             }
 
 
-            std::ostringstream oss;
-            oss << "Invalid sequence " << *key << " then " << next << " then " << peek << std::endl;
-            throw eckit::SeriousBug(oss.str());
+            throw eckit::SeriousBug(
+                unexpected(parser, peek, "bad indentation of mapping entry after " + key->describe()));
         }
 
         return Value::makeOrderedMap(_m, _l);
@@ -309,6 +350,12 @@ struct YAMLItemEntry : public YAMLItem {
     virtual void print(std::ostream& s) const { s << "YAMLItemEntry[indent=" << indent_ << "]"; }
 
     YAMLItemEntry(size_t indent) : YAMLItem(indent) {}
+
+    std::string describe() const override { return "sequence entry '-'"; }
+
+    static std::string unexpected(const YAMLParser& parser, const YAMLItem& item, const std::string& hint) {
+        return parser.errorMessage("unexpected " + item.describe() + " (" + hint + ")", item.line_, item.column_);
+    }
 
     Value value(YAMLParser& parser) const {
         std::vector<Value> l;
@@ -324,7 +371,8 @@ struct YAMLItemEntry : public YAMLItem {
                 // Special case
                 l.push_back(Value());  // null
                 const YAMLItem* advance = &parser.nextItem();
-                ASSERT(dynamic_cast<const YAMLItemEntry*>(advance));
+                ASSERT_MSG(dynamic_cast<const YAMLItemEntry*>(advance),
+                           unexpected(parser, *advance, "expected another sequence entry '-' at the same indentation"));
                 continue;
             }
 
@@ -348,14 +396,12 @@ struct YAMLItemEntry : public YAMLItem {
 
             if (peek.indent_ == indent_) {
                 const YAMLItem* advance = &parser.nextItem();
-                // std::cout << "advance " << *advance << std::endl;
-                ASSERT(dynamic_cast<const YAMLItemEntry*>(advance));
+                ASSERT_MSG(dynamic_cast<const YAMLItemEntry*>(advance),
+                           unexpected(parser, *advance, "expected another sequence entry '-' at the same indentation"));
                 continue;
             }
 
-            std::ostringstream oss;
-            oss << "Invalid sequence " << *this << " then " << next << " then " << peek << std::endl;
-            throw eckit::SeriousBug(oss.str());
+            throw eckit::SeriousBug(unexpected(parser, peek, "bad indentation of sequence entry"));
         }
 
         return Value::makeList(l);
@@ -397,7 +443,9 @@ Value YAMLParser::decodeFile(const PathName& path) {
     if (!in) {
         throw eckit::CantOpenFile(path);
     }
-    return YAMLParser(in).parse();
+    YAMLParser parser(in);
+    parser.source(path.fullName().asString());
+    return parser.parse();
 }
 
 Value YAMLParser::decodeString(const std::string& str) {
@@ -721,6 +769,8 @@ void YAMLParser::loadItem() {
     char c = peek();
 
     size_t indent = pos_;
+    size_t line   = line_ + 1;
+    size_t column = pos_ + 1;
 
     YAMLItem* item = nullptr;
     size_t cnt     = 0;
@@ -820,6 +870,9 @@ void YAMLParser::loadItem() {
 
     ASSERT(item);
 
+    item->line_   = line;
+    item->column_ = column;
+
     if (isKey) {
         item = new YAMLItemKey(item);
     }
@@ -838,10 +891,14 @@ Value YAMLParser::anchor(const Value& key) const {
     std::map<Value, Value>::const_iterator j = anchors_.find(key);
     if (j == anchors_.end()) {
         std::ostringstream oss;
-        oss << "YAMLParser: cannot find anchor [" << key << "]";
-        throw eckit::UserError(oss.str());
+        oss << "unknown alias '*" << key << "'";
+        throw eckit::UserError(errorMessage(oss.str(), line_ + 1, pos_ + 1));
     }
     return (*j).second;
+}
+
+bool YAMLParser::hasAnchor(const Value& key) const {
+    return anchors_.find(key) != anchors_.end();
 }
 
 const YAMLItem& YAMLParser::nextItem() {

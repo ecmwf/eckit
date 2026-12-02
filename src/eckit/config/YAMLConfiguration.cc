@@ -15,15 +15,19 @@
 
 #include "eckit/config/LibEcKit.h"
 #include "eckit/config/YAMLConfiguration.h"
+#include "eckit/filesystem/PathName.h"
 #include "eckit/log/Log.h"
 #include "eckit/parser/YAMLParser.h"
 #include "eckit/value/Value.h"
 
 namespace eckit {
 
-static Value root(std::istream& in) {
+static Value root(std::istream& in, const std::string& source = "") {
     ASSERT(in);
     eckit::YAMLParser parser(in);
+    if (!source.empty()) {
+        parser.source(source);  // Reported in parse error messages
+    }
     Value root = parser.parse();
     return root;
 }
@@ -35,7 +39,7 @@ static Value root(const std::string& path) {
     if (!in) {
         throw eckit::CantOpenFile(path);
     }
-    return root(in);
+    return root(in, PathName(path).fullName().asString());
 }
 
 static Value root(Stream& in) {

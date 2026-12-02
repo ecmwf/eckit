@@ -71,9 +71,12 @@ private:
 
     std::string parserName() const override;
 
+    const char* formatName() const override { return "YAML"; }
+
 
     void anchor(const Value& key, const Value& value);
     Value anchor(const Value& key) const;
+    bool hasAnchor(const Value& key) const;
 
     friend struct YAMLItemKey;
     friend struct YAMLItemEntry;

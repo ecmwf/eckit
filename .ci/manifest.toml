@@ -23,9 +23,17 @@ compiler-inputs = []
 
 [[deps]]
 repo = "ecmwf/stack-dependencies"
-package = ["libaec", "lz4"]
+package = "lz4"
 ref = "master"
 compiler-inputs = ["cxx-compiler"]
+
+# On Atos, libaec comes from the aec module.
+[[deps]]
+repo = "ecmwf/stack-dependencies"
+package = "libaec"
+ref = "master"
+compiler-inputs = ["cxx-compiler"]
+unless = { execution = "hpc-atos" }
 
 [matrix.build.defaults]
 job-script = "./.ci/build.sh.j2"
@@ -112,7 +120,7 @@ site = "hpc-batch"
 platform = "hpc-atos-gnu"
 # gcc/old, not a version number: as of now gives you 8.5.0
 # `module avail gcc` lists no 8.5.0 to pin directly.
-modules = ["load prgenv/gnu", "unload gcc", "load gcc/old", "load cmake", "load ninja"]
+modules = ["load prgenv/gnu", "unload gcc", "load gcc/old", "load cmake", "load ninja", "load aec/1.1.6"]
 c-compiler-binary = "gcc"
 cxx-compiler-binary = "g++"
 time = "00:40:00"
@@ -132,14 +140,14 @@ options = ""
 [[matrix.build-hpc.include]]
 cxx-compiler = "icpc-2023.2.0"
 platform = "hpc-atos-intel"
-modules = ["load prgenv/intel", "unload intel", "load intel/2023.2.0", "load cmake", "load ninja"]
+modules = ["load prgenv/intel", "unload intel", "load intel/2023.2.0", "load cmake", "load ninja", "load aec/1.1.6"]
 c-compiler-binary = "icc"
 cxx-compiler-binary = "icpc"
 
 [[matrix.build-hpc.include]]
 cxx-compiler = "icpx-2025.3.1"
 platform = "hpc-atos-intel"
-modules = ["load prgenv/intel-llvm", "unload intel", "load intel/2025.3.1", "load cmake", "load ninja"]
+modules = ["load prgenv/intel-llvm", "unload intel", "load intel/2025.3.1", "load cmake", "load ninja", "load aec/1.1.6"]
 c-compiler-binary = "icx"
 cxx-compiler-binary = "icpx"
 
@@ -155,7 +163,7 @@ cxx-flags = ""
 
 [[matrix.build-hpc.include]]
 options = "mpi"
-modules = ["load prgenv/gnu", "unload gcc", "load gcc/old", "load cmake", "load ninja", "load openmpi"]
+modules = ["load prgenv/gnu", "unload gcc", "load gcc/old", "load cmake", "load ninja", "load openmpi", "load aec/1.1.6"]
 
 # [[matrix.build-hpc.include]]
 # options = "mpi"
@@ -180,7 +188,7 @@ cxx-flags = ""
 options = "mpi"
 cxx-compiler = "icpc-2023.2.0"
 platform = "hpc-atos-intel"
-modules = ["load prgenv/intel", "unload intel", "load intel/2023.2.0", "load cmake", "load ninja", "load hpcx-openmpi/2.21.3"]
+modules = ["load prgenv/intel", "unload intel", "load intel/2023.2.0", "load cmake", "load ninja", "load hpcx-openmpi/2.21.3", "load aec/1.1.6"]
 c-compiler-binary = "icc"
 cxx-compiler-binary = "icpc"
 
@@ -188,7 +196,7 @@ cxx-compiler-binary = "icpc"
 options = "mpi"
 cxx-compiler = "icpx-2025.3.1"
 platform = "hpc-atos-intel"
-modules = ["load prgenv/intel-llvm", "unload intel", "load intel/2025.3.1", "load cmake", "load ninja", "load hpcx-openmpi/2.21.3"]
+modules = ["load prgenv/intel-llvm", "unload intel", "load intel/2025.3.1", "load cmake", "load ninja", "load hpcx-openmpi/2.21.3", "load aec/1.1.6"]
 c-compiler-binary = "icx"
 cxx-compiler-binary = "icpx"
 

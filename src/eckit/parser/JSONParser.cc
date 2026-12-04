@@ -9,6 +9,7 @@
 #include <fstream>
 
 #include "eckit/parser/JSONParser.h"
+#include "eckit/filesystem/PathName.h"
 #include "eckit/utils/Translator.h"
 #include "eckit/value/Value.h"
 
@@ -22,7 +23,9 @@ Value JSONParser::decodeFile(const PathName& path) {
     if (!in) {
         throw eckit::CantOpenFile(path);
     }
-    return JSONParser(in).parse();
+    JSONParser parser(in);
+    parser.source(path.fullName().asString());
+    return parser.parse();
 }
 
 Value JSONParser::decodeString(const std::string& str) {

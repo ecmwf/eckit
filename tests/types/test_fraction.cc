@@ -94,6 +94,17 @@ CASE("Constructing fractions") {
         EXPECT(Fraction(1. / static_cast<double>(limit)) == Fraction(1, limit));
     }
 
+    // ... without signed overflow on the way (e.g. this GRIB increment), and of infinite or too large values throwing
+    {
+        volatile double vInf = std::numeric_limits<double>::infinity();
+        const double inf     = vInf;
+
+        EXPECT(Fraction(0.0001024) == Fraction(8, 78125));
+        EXPECT_THROWS_AS(Fraction{inf}, BadValue);
+        EXPECT_THROWS_AS(Fraction{-inf}, BadValue);
+        EXPECT_THROWS_AS(Fraction{1e19}, BadValue);
+    }
+
     // operations
 
     EXPECT(Fraction(1, 3) + Fraction(2, 3) == Fraction(10, 10));

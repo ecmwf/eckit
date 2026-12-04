@@ -102,7 +102,11 @@ CASE("Constructing fractions") {
         EXPECT(Fraction(0.0001024) == Fraction(8, 78125));
         EXPECT_THROWS_AS(Fraction{inf}, BadValue);
         EXPECT_THROWS_AS(Fraction{-inf}, BadValue);
-        EXPECT_THROWS_AS(Fraction{1e19}, BadValue);
+
+        // the maximum as a double is rounded up, beyond value_type
+        const auto beyond = static_cast<double>(std::numeric_limits<Fraction::value_type>::max());
+        EXPECT_THROWS_AS(Fraction{beyond}, BadValue);
+        EXPECT_THROWS_AS(Fraction{2. * beyond}, BadValue);
     }
 
     // operations

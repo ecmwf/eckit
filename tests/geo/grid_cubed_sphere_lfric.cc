@@ -96,6 +96,8 @@ CASE("names") {
 
     // stretched and rotated by LFRic's own keys only
     EXPECT_THROWS_AS(make("{grid: CS-LFR-4, stretch: 2}"), exception::GridError);
+    EXPECT_THROWS_AS(make("{grid: CS-LFR-4, figure: grs80}"), exception::GridError);
+    EXPECT_THROWS_AS(make("{grid: CS-LFR-4, area: [10, 0, 0, 10]}"), exception::GridError);
     EXPECT_THROWS_AS(make("{grid: CS-LFR-4, rotation: [0, -40]}"), exception::GridError);
     EXPECT_THROWS_AS(make("{grid: CS-LFR-4, projection: {type: rotation, south_pole: [0, -40]}}"),
                      exception::GridError);

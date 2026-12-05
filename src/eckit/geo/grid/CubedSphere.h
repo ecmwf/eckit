@@ -121,6 +121,9 @@ protected:
     /// Spec of a named grid (its name and the options the name doesn't encode), false for the complete spec
     virtual bool fill_named_spec(spec::Custom&) const { return false; }
 
+    /// Throws on keys a cubed sphere doesn't use (that would be silently ignored), as an error of the given grid type
+    static void check_unsupported_keys(const Spec&, const std::string& type);
+
     // -- Overridden methods
 
     void fill_spec(spec::Custom&) const override;

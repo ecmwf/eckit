@@ -81,6 +81,8 @@ PointLonLat target_south_pole_from_spec(const spec::Spec& spec) {
 LFRic::LFRic(const Spec& spec) :
     LFRic(spec.get_unsigned("n"), arrangement_from_string("CubedSphere", spec.get_string("arrangement", "C")),
           spec.get_double("equatorial_latitude", 0.), target_south_pole_from_spec(spec)) {
+    check_unsupported_keys(spec, "LFRic");
+
     // stretched and rotated by LFRic's own keys, so the generic ones would be a second (and ignored) spelling
     static const std::vector<std::string> keys{"stretch", "projection", "rotation"};
     for (const auto& key : keys) {

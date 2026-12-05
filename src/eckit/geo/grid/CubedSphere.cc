@@ -323,6 +323,7 @@ CubedSphere::CubedSphere(const Spec& spec) :
     CubedSphere(
         n_positive(spec.get_unsigned("n")), arrangement_from_string("CubedSphere", spec.get_string("arrangement", "C")),
         panels_name_from_spec(spec), panels_from_spec(spec), spec.get_double("stretch", 1.), rotation_from_spec(spec)) {
+    check_unsupported_keys(spec, "CubedSphere");
 }
 
 
@@ -390,6 +391,17 @@ Grid::BoundingBox* CubedSphere::calculate_bbox() const {
 const std::string& CubedSphere::type() const {
     static const std::string type{"cubed_sphere"};
     return type;
+}
+
+
+void CubedSphere::check_unsupported_keys(const Spec& spec, const std::string& type) {
+    // on the sphere (of its own radius) and global
+    static const std::vector<std::string> keys{"figure", "area", "bounding_box"};
+    for (const auto& key : keys) {
+        if (spec.has(key)) {
+            throw exception::GridError(type + ": '" + key + "' unsupported", Here());
+        }
+    }
 }
 
 

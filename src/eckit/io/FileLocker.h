@@ -18,86 +18,27 @@ namespace eckit {
 class FileLocker {
 public:
 
-    // -- Exceptions
-    // None
-
-    // -- Contructors
-
-    FileLocker(int fd);
-
-    // -- Destructor
-
+    FileLocker(int fd, bool ofd = false);
     ~FileLocker();
 
-    // -- Convertors
-    // None
-
-    // -- Operators
-    // None
-
-    // -- Methods
+    FileLocker(const FileLocker&)            = delete;
+    FileLocker& operator=(const FileLocker&) = delete;
 
     void lockShared(off_t off = 0, off_t len = 0);
     void lockExclusive(off_t off = 0, off_t len = 0);
+
+    bool tryLockShared(off_t off = 0, off_t len = 0);
+    bool tryLockExclusive(off_t off = 0, off_t len = 0);
+
     void unlock(off_t off = 0, off_t len = 0);
-
-    // -- Overridden methods
-    // None
-
-    // -- Class members
-    // None
-
-    // -- Class methods
-    // None
-
-
-protected:
-
-    // -- Members
-    // None
-
-    // -- Methods
-
-    // void print(std::ostream&) const;
-
-    // -- Overridden methods
-    // None
-
-    // -- Class members
-    // None
-
-    // -- Class methods
-    // None
 
 private:
 
-    // No copy allowed
-
-    FileLocker(const FileLocker&);
-    FileLocker& operator=(const FileLocker&);
-
-    // -- Members
-
     int fd_;
+    bool ofd_;
+    bool locked_;
 
-    // -- Methods
-    // None
-
-    void lockRange(off_t, off_t, int cmd, int type);
-
-    // -- Overridden methods
-    // None
-
-    // -- Class members
-    // None
-
-    // -- Class methods
-    // None
-
-    // -- Friends
-
-    // friend std::ostream& operator<<(std::ostream& s,const FileLocker& p)
-    //	{ p.print(s); return s; }
+    bool lockRange(off_t, off_t, int cmd, int type);
 };
 
 //----------------------------------------------------------------------------------------------------------------------

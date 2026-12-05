@@ -27,15 +27,13 @@ namespace eckit::geo::grid {
 namespace {
 
 
-util::recursive_mutex& panels_mutex() {
-    static util::recursive_mutex mutex;
-    return mutex;
-}
+struct lock_tag;  // of this file's mutex
+using lock_type = util::lock_type<lock_tag>;
 
 
 std::map<std::string, CubedSphere::panels_type>& panels_registry() {
-    static std::map<std::string, CubedSphere::panels_type> panels;
-    return panels;
+    static auto* panels = new std::map<std::string, CubedSphere::panels_type>;  // never destroyed, as the mutex
+    return *panels;
 }
 
 
@@ -199,7 +197,7 @@ void check_written_out(const CubedSphere::Panels& panels, size_t n) {
 
 
 CubedSphere::Panels panels_by_name(const std::string& name, size_t n) {
-    util::lock_guard<util::recursive_mutex> lock(panels_mutex());
+    lock_type lock;
 
     const auto& registry = panels_registry();
     if (auto it = registry.find(name); it != registry.end()) {
@@ -396,7 +394,7 @@ const std::string& CubedSphere::type() const {
 
 
 void CubedSphere::register_panels(const std::string& name, panels_type panels) {
-    util::lock_guard<util::recursive_mutex> lock(panels_mutex());
+    lock_type lock;
     panels_registry()[name] = std::move(panels);
 }
 

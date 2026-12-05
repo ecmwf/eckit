@@ -87,10 +87,9 @@ SpaceView::SpaceView(const Parameters& p, const Spec& spec) : SpaceView(p, spec,
 
 SpaceView::SpaceView(const Parameters& p, const Spec& spec, Geometry&& g) :
     RegularXY(g.x, g.y, std::move(g.projection), g.false_xy), parameters_(p) {
-    // the order can scan j first, or alternate rows
-    if (spec.has("order")) {
-        scan(order::RegularScan(spec));
-    }
+    // the order of the geometry (default or not), as the ranges don't tell for a single row (and it can scan j first,
+    // or alternate rows)
+    scan(order::RegularScan(spec));
 }
 
 

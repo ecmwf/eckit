@@ -31,7 +31,8 @@ namespace eckit::geo::grid {
  * @details Panel vertices (i, j) = (0 ... n, 0 ... n) are at gnomonic (u, v) = (tan a, tan b), a and b equiangular in
  * [-pi/4, pi/4]. The panels (a convention, see Panels) place them on the cube and number the points. Vertices can be
  * stretched ('stretch'), then rotated ('projection' or 'rotation'). Arrangements (one-dimensional shape):
- * - C: cell centres (default), 6 n^2 points, panel by panel, by rows (j) of cells (i);
+ * - C: cell centres (default), 6 n^2 points, panel by panel, by rows (j) of cells (i), each the normalised mean of its
+ *   four vertices (as LFRic's mesh face centres), not the gnomonic point of the mid-angles;
  * - V: vertices, 6 n^2 + 2 points, numbered by the panels (as shared by panels);
  * - E: edge midpoints, 12 n^2 points, numbered by the panels.
  * Spec: {type: cubed_sphere, n: <n>, arrangement: C|V|E, panels: <name>|{...}}, the arrangement always written.

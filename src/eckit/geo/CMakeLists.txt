@@ -166,7 +166,6 @@ list(APPEND eckit_geo_srcs
     share/Projection.h
     util.cc
     util.h
-    util/arange.cc
     util/equiangular_tangents.cc
     util/gaussian_quadrature.cc
     util/hash_vector.cc

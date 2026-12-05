@@ -19,8 +19,8 @@ static const ProjectionRegisterType<TransverseMercator> PROJECTION_1("tmerc");
 static const ProjectionRegisterType<TransverseMercator> PROJECTION_2("transverse_mercator");
 
 
-TransverseMercator::TransverseMercator(double lon_0, double lat_0, double k_0, Figure* fig) :
-    Projection(fig), lon_0_(lon_0), lat_0_(lat_0), k_0_(k_0), conformal_(figure().conformal()) {
+TransverseMercator::TransverseMercator(double lon_0, double lat_0, double k_0, std::unique_ptr<Figure> fig) :
+    Projection(fig.release()), lon_0_(lon_0), lat_0_(lat_0), k_0_(k_0), conformal_(figure().conformal()) {
     if (!(std::abs(lat_0_) <= PointLonLat::RIGHT_ANGLE)) {
         throw exception::ProjectionError("TransverseMercator: {lat_0: ...} in [-90, 90] expected", Here());
     }
@@ -67,7 +67,7 @@ TransverseMercator::TransverseMercator(double lon_0, double lat_0, double k_0, F
 
 TransverseMercator::TransverseMercator(const Spec& spec) :
     TransverseMercator(spec.get_double("lon_0", 0.), spec.get_double("lat_0", 0.), spec.get_double("k_0", 1.),
-                       FigureFactory::build(spec)) {}
+                       std::unique_ptr<Figure>(FigureFactory::build(spec))) {}
 
 
 std::pair<double, double> TransverseMercator::krueger(double xi, double eta, const Series& c, double sign) {

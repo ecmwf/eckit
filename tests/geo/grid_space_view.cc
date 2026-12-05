@@ -99,6 +99,8 @@ CASE("space_view: errors") {
         R"({"type":"space_view","dx":3622,"dy":3622,"nx":4,"ny":3})",
         R"({"type":"space_view","dx":3622,"dy":3622,"nr":1,"nx":4,"ny":3})",
         R"({"type":"space_view","dx":3622,"dy":3622,"nr":0.5,"nx":4,"ny":3})",
+        R"({"type":"space_view","dx":3622,"dy":3622,"nr":6.6107,"nx":0.5,"ny":3})",
+        R"({"type":"space_view","dx":3622,"dy":3622,"nr":6.6107,"nx":4,"ny":1.5})",
     };
     for (const auto& spec : specs) {
         EXPECT_THROWS_AS(GridFactory::make_from_string(spec), exception::SpecError);

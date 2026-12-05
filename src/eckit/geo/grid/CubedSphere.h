@@ -117,13 +117,17 @@ public:
 
 protected:
 
+    // -- Constructors
+
+    /// From a spec (its n and arrangement, the keys a cubed sphere doesn't use an error of the given grid type), of
+    /// panels by name, stretched and rotated as given (e.g. by keys of a derived grid's own)
+    CubedSphere(const Spec&, const std::string& type, const std::string& panels, double stretch,
+                std::unique_ptr<const projection::Rotation>);
+
     // -- Methods
 
     /// Spec of a named grid (its name and the options the name doesn't encode), false for the complete spec
     virtual bool fill_named_spec(spec::Custom&) const { return false; }
-
-    /// Throws on keys a cubed sphere doesn't use (that would be silently ignored), as an error of the given grid type
-    static void check_unsupported_keys(const Spec&, const std::string& type);
 
     // -- Overridden methods
 
@@ -140,6 +144,11 @@ private:
 
     CubedSphere(size_t n, Arrangement, std::string name, Panels, double stretch,
                 std::unique_ptr<const projection::Rotation>);
+
+    // -- Methods
+
+    /// Throws on keys a cubed sphere doesn't use (that would be silently ignored), as an error of the given grid type
+    static void check_unsupported_keys(const Spec&, const std::string& type);
 
     // -- Members
 

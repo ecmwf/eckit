@@ -332,6 +332,14 @@ CubedSphere::CubedSphere(size_t n, Arrangement a, const std::string& panels, dou
     CubedSphere(n_positive(n), a, panels, panels_by_name(panels, n), stretch, std::move(r)) {}
 
 
+CubedSphere::CubedSphere(const Spec& spec, const std::string& type, const std::string& panels, double stretch,
+                         std::unique_ptr<const projection::Rotation> r) :
+    CubedSphere(spec.get_unsigned("n"), arrangement_from_string("CubedSphere", spec.get_string("arrangement", "C")),
+                panels, stretch, std::move(r)) {
+    check_unsupported_keys(spec, type);
+}
+
+
 CubedSphere::CubedSphere(size_t n, Arrangement a, std::string name, Panels panels, double stretch,
                          std::unique_ptr<const projection::Rotation> r) :
     n_(n),

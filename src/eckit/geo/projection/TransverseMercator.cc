@@ -87,9 +87,14 @@ PointXY TransverseMercator::fwd(const PointLonLat& p) const {
         PointLonLat::normalise_angle_to_minimum(p.lon() - lon_0_, -PointLonLat::FLAT_ANGLE) * util::DEGREE_TO_RADIAN;
     const auto chi = M_PI_2 - 2. * std::atan(conformal_.t(p.lat() * util::DEGREE_TO_RADIAN));
 
-    // Gauss-Schreiber (xi', eta') on the conformal sphere, Karney (2011) eq. (10), then on the ellipsoid
-    const auto xi_eta = krueger(std::atan2(std::sin(chi), std::cos(chi) * std::cos(lam)),
-                                std::atanh(std::cos(chi) * std::sin(lam)), alpha_, 1.);
+    // Gauss-Schreiber (xi', eta') on the conformal sphere, Karney (2011) eq. (10), then on the ellipsoid. eta' is
+    // atanh(u), u = cos(chi) sin(lam), as asinh(u / h): 1 - u^2 = sin^2(chi) + cos^2(chi) cos^2(lam) = h^2, and
+    // atanh(u) = asinh(u / sqrt(1 - u^2)), without the cancellation of 1 - u^2 near the equator at 90 degrees from the
+    // central meridian (u -> 1, where atanh(u) is infinite in double precision, and the series then not finite)
+    const auto u = std::cos(chi) * std::sin(lam);
+    const auto h = std::hypot(std::sin(chi), std::cos(chi) * std::cos(lam));
+    const auto xi_eta =
+        krueger(std::atan2(std::sin(chi), std::cos(chi) * std::cos(lam)), std::asinh(u / h), alpha_, 1.);
 
     return {kA_ * xi_eta.second, kA_ * xi_eta.first - y_0_};
 }

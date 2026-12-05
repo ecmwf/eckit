@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 
+#include <cmath>
 #include <memory>
 #include <string>
 #include <variant>
@@ -132,6 +133,18 @@ CASE("tmerc: lat_0 in [-90, 90], k_0 > 0") {
     }
 }
 
+
+CASE("Spherical transverse Mercator remains finite near its equatorial singularity") {
+    std::unique_ptr<const Projection> tmerc(ProjectionFactory::make_from_string("{type: tmerc}"));
+
+    // near, and at 90 degrees from the central meridian on the equator (not exactly singular in double precision)
+    const std::vector<PointLonLat> points{{90., 1e-7}, {90., 0.}, {-90., 1e-12}};
+    for (const auto& p : points) {
+        const auto xy = std::get<PointXY>(tmerc->fwd(p));
+        EXPECT(std::isfinite(xy.X()));
+        EXPECT(std::isfinite(xy.Y()));
+    }
+}
 
 }  // namespace eckit::geo::test
 

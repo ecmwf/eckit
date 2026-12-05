@@ -59,8 +59,15 @@ SpaceView::Parameters SpaceView::Parameters::make_from_spec(const Spec& spec) {
         throw exception::SpecError("SpaceView: '" + key + "' expected (greater than zero)", Here());
     };
 
-    Parameters p{static_cast<size_t>(positive("nx")),
-                 static_cast<size_t>(positive("ny")),
+    auto positive_integer = [&positive](const std::string& key) {
+        if (const auto value = positive(key); value == std::floor(value)) {
+            return static_cast<size_t>(value);
+        }
+        throw exception::SpecError("SpaceView: '" + key + "' expected (an integer greater than zero)", Here());
+    };
+
+    Parameters p{positive_integer("nx"),
+                 positive_integer("ny"),
                  positive("dx"),
                  positive("dy"),
                  spec.get_double("xp", 0.),

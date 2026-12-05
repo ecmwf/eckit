@@ -106,6 +106,14 @@ CASE("space_view: errors") {
 }
 
 
+CASE("Single-row space_view: Saving a grid and rebuilding it should not change its coordinates") {
+    const std::unique_ptr<const Grid> original(
+        GridFactory::make_from_string("{type: space_view, nx: 4, ny: 1, dx: 10, dy: 10, nr: 6, yp: 1}"));
+    const std::unique_ptr<const Grid> rebuilt(GridFactory::make_from_string(original->spec_str()));
+
+    EXPECT(rebuilt->to_latlons().first == original->to_latlons().first);
+}
+
 }  // namespace eckit::geo::test
 
 

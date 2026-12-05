@@ -5,6 +5,7 @@
 #pragma once
 
 #include <array>
+#include <memory>
 #include <string>
 #include <utility>
 
@@ -28,7 +29,8 @@ public:
 
     // -- Constructors
 
-    explicit TransverseMercator(double lon_0 = 0., double lat_0 = 0., double k_0 = 1., Figure* = nullptr);
+    explicit TransverseMercator(double lon_0 = 0., double lat_0 = 0., double k_0 = 1.,
+                                std::unique_ptr<Figure> = nullptr);
     explicit TransverseMercator(const Spec&);
 
     // -- Methods

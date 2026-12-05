@@ -31,7 +31,8 @@ namespace eckit::geo::grid {
  * @details Panel vertices (i, j) = (0 ... n, 0 ... n) are at gnomonic (u, v) = (tan a, tan b), a and b equiangular in
  * [-pi/4, pi/4]. The panels (a convention, see Panels) place them on the cube and number the points. Vertices can be
  * stretched ('stretch'), then rotated ('projection' or 'rotation'). Arrangements (one-dimensional shape):
- * - C: cell centres (default), 6 n^2 points, panel by panel, by rows (j) of cells (i);
+ * - C: cell centres (default), 6 n^2 points, panel by panel, by rows (j) of cells (i), each the normalised mean of its
+ *   four vertices (as LFRic's mesh face centres), not the gnomonic point of the mid-angles;
  * - V: vertices, 6 n^2 + 2 points, numbered by the panels (as shared by panels);
  * - E: edge midpoints, 12 n^2 points, numbered by the panels.
  * Spec: {type: cubed_sphere, n: <n>, arrangement: C|V|E, panels: <name>|{...}}, the arrangement always written.
@@ -116,6 +117,13 @@ public:
 
 protected:
 
+    // -- Constructors
+
+    /// From a spec (its n and arrangement, the keys a cubed sphere doesn't use an error of the given grid type), of
+    /// panels by name, stretched and rotated as given (e.g. by keys of a derived grid's own)
+    CubedSphere(const Spec&, const std::string& type, const std::string& panels, double stretch,
+                std::unique_ptr<const projection::Rotation>);
+
     // -- Methods
 
     /// Spec of a named grid (its name and the options the name doesn't encode), false for the complete spec
@@ -136,6 +144,11 @@ private:
 
     CubedSphere(size_t n, Arrangement, std::string name, Panels, double stretch,
                 std::unique_ptr<const projection::Rotation>);
+
+    // -- Methods
+
+    /// Throws on keys a cubed sphere doesn't use (that would be silently ignored), as an error of the given grid type
+    static void check_unsupported_keys(const Spec&, const std::string& type);
 
     // -- Members
 

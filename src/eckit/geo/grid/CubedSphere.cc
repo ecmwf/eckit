@@ -27,15 +27,13 @@ namespace eckit::geo::grid {
 namespace {
 
 
-util::recursive_mutex& panels_mutex() {
-    static util::recursive_mutex mutex;
-    return mutex;
-}
+struct lock_tag;  // of this file's mutex
+using lock_type = util::lock_type<lock_tag>;
 
 
 std::map<std::string, CubedSphere::panels_type>& panels_registry() {
-    static std::map<std::string, CubedSphere::panels_type> panels;
-    return panels;
+    static auto* panels = new std::map<std::string, CubedSphere::panels_type>;  // never destroyed, as the mutex
+    return *panels;
 }
 
 
@@ -199,7 +197,7 @@ void check_written_out(const CubedSphere::Panels& panels, size_t n) {
 
 
 CubedSphere::Panels panels_by_name(const std::string& name, size_t n) {
-    util::lock_guard<util::recursive_mutex> lock(panels_mutex());
+    lock_type lock;
 
     const auto& registry = panels_registry();
     if (auto it = registry.find(name); it != registry.end()) {
@@ -325,12 +323,21 @@ CubedSphere::CubedSphere(const Spec& spec) :
     CubedSphere(
         n_positive(spec.get_unsigned("n")), arrangement_from_string("CubedSphere", spec.get_string("arrangement", "C")),
         panels_name_from_spec(spec), panels_from_spec(spec), spec.get_double("stretch", 1.), rotation_from_spec(spec)) {
+    check_unsupported_keys(spec, "CubedSphere");
 }
 
 
 CubedSphere::CubedSphere(size_t n, Arrangement a, const std::string& panels, double stretch,
                          std::unique_ptr<const projection::Rotation> r) :
     CubedSphere(n_positive(n), a, panels, panels_by_name(panels, n), stretch, std::move(r)) {}
+
+
+CubedSphere::CubedSphere(const Spec& spec, const std::string& type, const std::string& panels, double stretch,
+                         std::unique_ptr<const projection::Rotation> r) :
+    CubedSphere(spec.get_unsigned("n"), arrangement_from_string("CubedSphere", spec.get_string("arrangement", "C")),
+                panels, stretch, std::move(r)) {
+    check_unsupported_keys(spec, type);
+}
 
 
 CubedSphere::CubedSphere(size_t n, Arrangement a, std::string name, Panels panels, double stretch,
@@ -395,8 +402,19 @@ const std::string& CubedSphere::type() const {
 }
 
 
+void CubedSphere::check_unsupported_keys(const Spec& spec, const std::string& type) {
+    // on the sphere (of its own radius) and global
+    static const std::vector<std::string> keys{"figure", "area", "bounding_box"};
+    for (const auto& key : keys) {
+        if (spec.has(key)) {
+            throw exception::GridError(type + ": '" + key + "' unsupported", Here());
+        }
+    }
+}
+
+
 void CubedSphere::register_panels(const std::string& name, panels_type panels) {
-    util::lock_guard<util::recursive_mutex> lock(panels_mutex());
+    lock_type lock;
     panels_registry()[name] = std::move(panels);
 }
 

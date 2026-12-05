@@ -44,10 +44,6 @@ template <>
 pl_type pl_convert(const pl_type&);
 
 
-/// Values from start to stop (inclusive, if reached) by step; only start if step is 0 or away from stop
-std::vector<double> arange(double start, double stop, double step);
-
-
 /// Gnomonic coordinates tan(a) of the ends of n equiangular intervals of a in [-pi/4, pi/4] (n + 1 values), exactly
 /// antisymmetric (cubed sphere panels); cached
 const std::vector<double>& equiangular_tangents(size_t n);

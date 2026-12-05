@@ -278,6 +278,10 @@ CASE("errors") {
     EXPECT_THROWS_AS(make("{type: cubed_sphere, n: 2, panels: lfric, arrangement: L}"), exception::SpecError);
     EXPECT_THROWS_AS(make("{type: cubed_sphere, n: 2, panels: lfric, projection: {type: eqc}}"), exception::GridError);
     EXPECT_THROWS_AS(make("{type: cubed_sphere, n: 2, panels: lfric, stretch: 0}"), exception::ProjectionError);
+    EXPECT_THROWS_AS(make("{type: cubed_sphere, n: 2, panels: lfric, figure: grs80}"), exception::GridError);
+    EXPECT_THROWS_AS(make("{type: cubed_sphere, n: 2, panels: lfric, area: [10, 0, 0, 10]}"), exception::GridError);
+    EXPECT_THROWS_AS(make("{type: cubed_sphere, n: 2, panels: lfric, bounding_box: [10, 0, 0, 10]}"),
+                     exception::GridError);
 
     // not a cubed sphere arrangement
     EXPECT_THROWS_AS(CubedSphere(2, Arrangement::ICON_C, "lfric"), exception::GridError);

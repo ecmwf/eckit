@@ -264,15 +264,22 @@ cdef class Search:
     def csr_search_xyz(self, x, y, z, order="distance", distance_floor=1e-6):
         """Search with the configured behaviour, many (x, y, z) points.
 
-        Returns a scipy.sparse.csr_array of distances: row i (point i) has the
-        neighbours as columns (point indices), by order 'distance' (increasing
-        distance, then index; scipy operations sorting indices lose it) or 'index'.
-        Distances are raised to distance_floor (in the search distance unit), as scipy
-        drops explicit zeros in some operations; None keeps zeros.
+        Returns a scipy.sparse.csr_array of distances, of shape (len(x), len(search)):
+        row i (point i) has the neighbours as columns (point indices), by order
+        'distance' (increasing distance, then index; scipy operations sorting indices
+        lose it) or 'index'. Points off the figure (e.g. of space_view grids, beyond
+        the visible disc) have columns but are never neighbours.
 
-        Of search="knn", every row has min(k, len(search)) neighbours, so
-        indices.reshape(-1, k) and data.reshape(-1, k) are (n, k) arrays as
-        scipy.spatial.KDTree.query.
+        The neighbours are those of the C++ search (Search::csr_search), compared there
+        only. distance_floor changes their distances, not which they are: distances
+        below it (in the search distance unit, metres on the Earth) are raised to it,
+        as zero-stripping (e.g. scipy eliminate_zeros) would lose the neighbours at
+        distance zero, the nearest (these are distances, not weights, which would be
+        large); None keeps the distances as searched.
+
+        Of search="knn", every row has min(k, n) neighbours (n the searchable points,
+        len(search) less those off the figure), so indices.reshape(-1, k) and
+        data.reshape(-1, k) are (len(x), k) arrays as scipy.spatial.KDTree.query.
         """
         cdef bint by_index = _by_index(order)
         x, y, z = _arrays(x, y, z)

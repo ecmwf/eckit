@@ -428,7 +428,7 @@ CASE("Search: grid points off the figure (space_view) not searched") {
     const std::vector<std::string> loaders{"memory", "mapped-file"};
     for (const auto& loader : loaders) {
         const Search search(*grid, spec::Custom{}, Search::Storage{loader, Search::Storage::library().files});
-        EXPECT_EQUAL(search.size(), on.size());
+        EXPECT_EQUAL(search.size(), grid->size());
 
         // the points on the figure find themselves, by their grid index
         for (auto j : on) {
@@ -442,6 +442,20 @@ CASE("Search: grid points off the figure (space_view) not searched") {
         EXPECT_EQUAL(all.size(), on.size());
         for (const auto& n : all) {
             EXPECT(std::isfinite(n.distance));
+        }
+
+        // a column per grid point, the neighbours of the points on the figure only
+        std::vector<PointLonLat> queries;
+        for (auto j : on) {
+            queries.push_back(std::get<PointLonLat>(grid->point(j)));
+        }
+
+        const auto csr = Search(search, spec::Custom{{"search", "knn"}, {"search-k", 4}}).csr_search(queries);
+        EXPECT_EQUAL(csr.rows(), on.size());
+        EXPECT_EQUAL(csr.cols, grid->size());
+        EXPECT_EQUAL(csr.size(), 4 * on.size());
+        for (auto j : csr.indices) {
+            EXPECT(std::binary_search(on.begin(), on.end(), static_cast<size_t>(j)));
         }
     }
 }

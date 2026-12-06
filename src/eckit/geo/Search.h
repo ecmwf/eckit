@@ -66,8 +66,9 @@ public:
         INDEX,
     };
 
-    // Sparse matrix of distances, row per query and column per point. int, not size_t, as eckit::linalg::SparseMatrix
-    // Index and scipy.sparse int32 indptr/indices, so the arrays back either without copying (beyond INT_MAX throws)
+    // Sparse matrix of distances, row per query and column per point indexed (size()). int, not size_t, as
+    // eckit::linalg::SparseMatrix Index and scipy.sparse int32 indptr/indices, so the arrays back either without
+    // copying (beyond INT_MAX throws)
     struct CSR {
         size_t rows() const { return offsets.size() - 1; }
         size_t size() const { return indices.size(); }
@@ -117,6 +118,8 @@ public:
     Neighbours search_knn_and_radius(const Point&, size_t k, double radius) const;
     Neighbours search_knn_or_same_radius(const Point&, size_t k, double tolerance = 1.) const;
 
+    // Points indexed (the columns of CSR searches): of grids, all the points, also those off the figure (e.g. of
+    // space_view grids, beyond the visible disc) which aren't searchable
     size_t size() const;
 
     MemoryUsage footprint() const;

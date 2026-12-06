@@ -129,6 +129,7 @@ struct Search::Shared {
     std::unique_ptr<KDTree> kdtree;
     std::unique_ptr<const projection::LonLatToXYZ> to_xyz;
     std::unique_ptr<const projection::LonLatHToXYZ> llh_to_xyz;  // if points have heights
+    size_t size = 0;  // the points indexed, searchable or not (e.g. off the figure)
 };
 
 
@@ -192,6 +193,7 @@ Search::Search(const Grid& grid, const Spec& spec, const Storage& storage) : sha
         }
     }
 
+    shared_->size = grid.size();
     build(uid(grid, spec), values.size(), spec, storage, [&values](auto& v) { v = std::move(values); });
 }
 
@@ -203,6 +205,7 @@ Search::Search(const std::vector<PointXYZ>& points, const Spec& spec, const Stor
     shared_->to_xyz     = std::make_unique<projection::LonLatToXYZ>(spec);
     shared_->llh_to_xyz = llh_to_xyz(shared_->to_xyz->figure(), spec, false);
 
+    shared_->size = points.size();
     build(points_uid(points), points.size(), spec, storage, [&points](std::vector<KDTree::Value>& values) {
         values.reserve(points.size());
         for (size_t i = 0; i < points.size(); ++i) {
@@ -221,7 +224,7 @@ Search::~Search() = default;
 
 
 size_t Search::size() const {
-    return shared_->kdtree->size();
+    return shared_->size;
 }
 
 

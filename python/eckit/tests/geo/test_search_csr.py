@@ -97,6 +97,24 @@ def test_csr_search_distance_floor():
     assert np.all(search.csr_search_ll([0, 10], [0, 20], distance_floor=None).data == 0)
 
 
+def test_csr_search_off_figure():
+    # space_view across the west edge of the visible disc: a column per grid point, of
+    # points on the figure only
+    grid = Grid(
+        dict(type="space_view", dx=3622, dy=3622, nr=6.6107, nx=12, ny=4, xo=40, xp=1856, yo=1854, yp=1856)
+    )
+    lat, lon = grid.to_latlons()
+    on = np.flatnonzero(np.isfinite(lat) & np.isfinite(lon))
+    assert 0 < len(on) < len(grid)
+
+    search = grid.search(search="knn", k=4)
+    assert len(search) == len(grid)
+
+    a = search.csr_search_ll(lon[on], lat[on])
+    assert a.shape == (len(on), len(grid))
+    assert np.all(np.isin(a.indices, on))
+
+
 def test_from_xyz():
     from scipy.spatial import KDTree
 

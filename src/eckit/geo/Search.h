@@ -31,14 +31,14 @@ namespace eckit::geo {
  *
  * @details Points are geocentric (X, Y, Z): grid points as Grid::to_xyz, and queries either (X, Y, Z) or (lon, lat) on
  * the same figure. Distances are chord lengths (metres, on the Earth). Results are by increasing distance, then index
- * (knn_stable: as near within tolerance, then index). Queries can run concurrently.
+ * (knn_stable, radius_stable: as near within tolerance, then index). Queries can run concurrently.
  *
  * Grid points with heights are in a space distorted by height-scale-factor s (see projection::LonLatHToXYZ): distances
  * are as sqrt(horizontal^2 + (s dh)^2), not metres unless s is 1. Their queries are (lon, lat, height), not (lon, lat).
  *
- * Spec, of the behaviour: search (nn, knn, radius, knn_or_radius, knn_and_radius, knn_or_same_radius, knn_stable),
- * search-k, search-radius, search-tolerance (metres), search-query-order of many points (morton, default, or input if
- * consecutive queries are already near each other, e.g. grid points).
+ * Spec, of the behaviour: search (nn, knn, radius, knn_or_radius, knn_and_radius, knn_or_same_radius, knn_stable,
+ * radius_stable), search-k, search-radius, search-tolerance (metres), search-query-order of many points (morton,
+ * default, or input if consecutive queries are already near each other, e.g. grid points).
  * Spec, of the k-d tree: search-fast-build (default LibEcKitGeo::searchFastBuild), height-scale-factor (default 1,
  * for points with heights); its storage (loader and cache files) is of the library (see Storage::library) unless given.
  */
@@ -120,6 +120,10 @@ public:
     Neighbours search_knn_stable(const Point&, size_t k, double tolerance = 1.) const;
 
     Neighbours search_radius(const Point&, double radius) const;
+
+    // points within radius, and those as near as it (within tolerance), as near by index (as search_knn_stable)
+    Neighbours search_radius_stable(const Point&, double radius, double tolerance = 1.) const;
+
     Neighbours search_knn_or_radius(const Point&, size_t k, double radius) const;
     Neighbours search_knn_and_radius(const Point&, size_t k, double radius) const;
     Neighbours search_knn_or_same_radius(const Point&, size_t k, double tolerance = 1.) const;
@@ -170,6 +174,7 @@ private:
         KNN_AND_RADIUS,
         KNN_OR_SAME_RADIUS,
         KNN_STABLE,
+        RADIUS_STABLE,
     };
 
     /// k-d tree and (lon, lat) conversion, shareable between searches

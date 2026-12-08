@@ -36,7 +36,7 @@ public:
         options_.push_back(new option::SimpleOption<std::string>(
             "query-grid", "grid of the queries (spec, default the grid searched)"));
         options_.push_back(new option::SimpleOption<std::string>(
-            "search", "nn, knn, radius, knn_or_radius, knn_and_radius or knn_or_same_radius (default nn)"));
+            "search", "nn, knn, radius, knn_or_radius, knn_and_radius, knn_or_same_radius or knn_stable (default nn)"));
         options_.push_back(new option::SimpleOption<size_t>("k", "search-k"));
         options_.push_back(new option::SimpleOption<double>("radius", "search-radius"));
         options_.push_back(new option::SimpleOption<double>("tolerance", "search-tolerance"));

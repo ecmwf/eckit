@@ -432,18 +432,9 @@ Search::Neighbours Search::search_radius(const Point& p, double radius) const {
 
 
 Search::Neighbours Search::search_knn_or_radius(const Point& p, size_t k, double radius) const {
+    // the longest of two prefixes of the same neighbours (by distance)
     auto result = search_radius(p, radius);
-    auto knn    = search_knn(p, k);
-
-    result.insert(result.end(), knn.begin(), knn.end());
-
-    std::sort(result.begin(), result.end(), [](const auto& a, const auto& b) { return a.index < b.index; });
-    result.erase(
-        std::unique(result.begin(), result.end(), [](const auto& a, const auto& b) { return a.index == b.index; }),
-        result.end());
-
-    sort(result);
-    return result;
+    return result.size() >= k ? result : search_knn(p, k);
 }
 
 

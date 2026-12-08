@@ -70,6 +70,25 @@ Neighbours brute_force_radius(const std::vector<PointXYZ>& points, const PointXY
 }
 
 
+// groups (within tolerance of their nearest) by index, until there are k
+Neighbours brute_force_stable(const std::vector<PointXYZ>& points, const PointXYZ& q, size_t k, double tolerance) {
+    auto all = brute_force(points, q);
+
+    Neighbours result;
+    for (auto first = all.begin(); first != all.end() && result.size() < k;) {
+        const auto nearest = first->distance;
+        auto last          = std::find_if(first, all.end(),
+                                          [nearest, tolerance](const auto& n) { return n.distance - nearest > tolerance; });
+
+        Neighbours group(first, last);
+        std::sort(group.begin(), group.end(), [](const auto& a, const auto& b) { return a.index < b.index; });
+        result.insert(result.end(), group.begin(), group.end());
+        first = last;
+    }
+    return result;
+}
+
+
 std::vector<PointXYZ> random_points_on_unit_sphere(size_t n, unsigned seed) {
     std::mt19937 gen(seed);
     std::uniform_real_distribution<double> lon(-180., 180.);
@@ -194,6 +213,14 @@ CASE("Search: search(point), configured behaviour") {
         EXPECT(indices(search->search(q)) == std::vector<size_t>({1, 2}));
     }
 
+    SECTION("knn_stable") {
+        // points 1 and 2 as near, within tolerance
+        const PointXYZ r{1.45, 0., 0.};
+        auto search = make({{"search", "knn_stable"}, {"search-k", 1}, {"search-tolerance", 0.2}});
+        EXPECT(search->search(r) == search->search_knn_stable(r, 1, 0.2));
+        EXPECT(indices(search->search(r)) == std::vector<size_t>({1, 2}));
+    }
+
     SECTION("invalid configuration") {
         EXPECT_THROWS_AS(make({{"search", "unknown"}}), exception::SearchError);
         EXPECT_THROWS_AS(make({{"search", "knn"}}), exception::SearchError);
@@ -203,6 +230,9 @@ CASE("Search: search(point), configured behaviour") {
         EXPECT_THROWS_AS(make({{"search", "knn_and_radius"}, {"search-radius", 1.}}), exception::SearchError);
         EXPECT_THROWS_AS(make({{"search", "knn_or_same_radius"}}), exception::SearchError);
         EXPECT_THROWS_AS(make({{"search", "knn_or_same_radius"}, {"search-k", 1}, {"search-tolerance", -1.}}),
+                         exception::SearchError);
+        EXPECT_THROWS_AS(make({{"search", "knn_stable"}}), exception::SearchError);
+        EXPECT_THROWS_AS(make({{"search", "knn_stable"}, {"search-k", 1}, {"search-tolerance", -1.}}),
                          exception::SearchError);
     }
 
@@ -243,6 +273,108 @@ CASE("Search: search_knn_or_same_radius, all the points as near as the k nearest
 
     SECTION("k = 0: nothing") {
         EXPECT(search.search_knn_or_same_radius(origin, 0).empty());
+    }
+}
+
+
+CASE("Search: search_knn_stable, as near within tolerance by index") {
+    // around the origin (metres), by increasing distance: 4 (999.9), 1 (1000), 2 (1000.2), 0 (1000.4), 3 and 5
+    const std::vector<PointXYZ> points{{0., 0., 1000.4}, {1000., 0., 0.},  {0., 1000.2, 0.},
+                                       {0., 0., -1500.}, {-999.9, 0., 0.}, {0., -3000., 0.}};
+    const Search search(points);
+
+    const PointXYZ origin{0., 0., 0.};
+
+    SECTION("as near (the default tolerance): by index, not distance") {
+        EXPECT(indices(search.search_knn(origin, 4)) == std::vector<size_t>({4, 1, 2, 0}));
+        EXPECT(indices(search.search_knn_stable(origin, 4)) == std::vector<size_t>({0, 1, 2, 4}));
+    }
+
+    SECTION("as near as the kth: all of them, not k") {
+        for (size_t k = 1; k <= 4; ++k) {
+            EXPECT(indices(search.search_knn_stable(origin, k)) == std::vector<size_t>({0, 1, 2, 4}));
+        }
+
+        EXPECT(indices(search.search_knn_stable(origin, 5)) == std::vector<size_t>({0, 1, 2, 4, 3}));
+        EXPECT(indices(search.search_knn_stable(origin, 6)) == std::vector<size_t>({0, 1, 2, 4, 3, 5}));
+        EXPECT(indices(search.search_knn_stable(origin, 100)) == std::vector<size_t>({0, 1, 2, 4, 3, 5}));
+    }
+
+    SECTION("as near as the nearest of their group, not chained") {
+        // consecutive distances 0.1, 0.2 and 0.2 apart, but 1000.2 is 0.3 from 999.9
+        EXPECT(indices(search.search_knn_stable(origin, 1, 0.25)) == std::vector<size_t>({1, 4}));
+        EXPECT(indices(search.search_knn_stable(origin, 3, 0.25)) == std::vector<size_t>({1, 4, 0, 2}));
+    }
+
+    SECTION("tolerance") {
+        EXPECT(indices(search.search_knn_stable(origin, 1, 0.15)) == std::vector<size_t>({1, 4}));
+        EXPECT(indices(search.search_knn_stable(origin, 3, 0.15)) == std::vector<size_t>({1, 4, 2}));
+
+        // none: as search_knn, of distinct distances
+        EXPECT(search.search_knn_stable(origin, 2, 0.) == search.search_knn(origin, 2));
+
+        EXPECT_THROWS_AS(search.search_knn_stable(origin, 2, -1.), exception::SearchError);
+    }
+
+    SECTION("k = 0: nothing") {
+        EXPECT(search.search_knn_stable(origin, 0).empty());
+    }
+}
+
+
+CASE("Search: search_knn_stable, the same on any platform") {
+    // on the Earth, between points of the same latitude (equidistant, so rounding decides the nearest) and at a pole
+    std::unique_ptr<const Grid> grid(GridFactory::build(spec::Custom{{{"grid", "O16"}}}));
+    const projection::LonLatToXYZ to_xyz(new figure::Sphere(grid->figure().R()));
+
+    std::vector<PointLonLat> lonlat;
+    std::vector<PointXYZ> points;
+    for (const auto& p : *grid) {
+        lonlat.push_back(std::get<PointLonLat>(p));
+        points.push_back(to_xyz.fwd(lonlat.back()));
+    }
+
+    std::vector<PointXYZ> queries;
+    std::vector<std::vector<size_t>> expected;
+    for (size_t i = 1; i < lonlat.size(); ++i) {
+        if (lonlat[i - 1].lat() == lonlat[i].lat()) {
+            queries.push_back(to_xyz.fwd(PointLonLat{(lonlat[i - 1].lon() + lonlat[i].lon()) / 2., lonlat[i].lat()}));
+            expected.push_back({i - 1, i});
+        }
+    }
+    ASSERT(!queries.empty());
+
+    // rounding of other platforms (libm, FMA, compilers), as points a few ulps off
+    std::vector<PointXYZ> perturbed;
+    for (const auto& p : points) {
+        perturbed.emplace_back(std::nextafter(p.X(), 0.), std::nextafter(std::nextafter(p.Y(), 1e9), 1e9), p.Z());
+    }
+
+    const Search fast(points, spec::Custom{{{"search-fast-build", true}}});
+    const Search insertion(points, spec::Custom{{{"search-fast-build", false}}});
+    const Search other(perturbed);
+
+    SECTION("as near: both, by index") {
+        for (size_t i = 0; i < queries.size(); ++i) {
+            EXPECT(indices(fast.search_knn_stable(queries[i], 1)) == expected[i]);
+        }
+    }
+
+    SECTION("the same, of other k-d trees and rounding") {
+        for (const auto& q : queries) {
+            const auto a = fast.search_knn_stable(q, 4);
+            EXPECT(insertion.search_knn_stable(q, 4) == a);
+            EXPECT(indices(other.search_knn_stable(q, 4)) == indices(a));
+        }
+    }
+
+    SECTION("coincident points (a pole), by index") {
+        std::unique_ptr<const Grid> g(GridFactory::build(spec::Custom{{{"grid", "30/30"}}}));
+        const Search search(*g, spec::Custom{});
+
+        const std::vector<size_t> north{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
+        EXPECT(indices(search.search_knn_stable(PointLonLat{0., 90.}, 1)) == north);
+        EXPECT(indices(search.search_knn_stable(PointLonLat{0., 90.}, 12)) == north);
     }
 }
 
@@ -515,6 +647,10 @@ CASE("Search: compared to brute force") {
                 auto radius = brute_force_radius(points, q, rad);
                 EXPECT(search.search_knn_or_radius(q, k, rad) == (knn.size() > radius.size() ? knn : radius));
                 EXPECT(search.search_knn_and_radius(q, k, rad) == (knn.size() < radius.size() ? knn : radius));
+
+                // groups of distances within tol (of unit sphere points, about a tenth apart)
+                constexpr double tol = 0.01;
+                EXPECT(search.search_knn_stable(q, k, tol) == brute_force_stable(points, q, k, tol));
             }
 
             // not left in the cache directory (so built on every run)

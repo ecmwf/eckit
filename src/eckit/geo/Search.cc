@@ -54,6 +54,22 @@ void sort(search::Neighbours& v) {
 }
 
 
+// neighbours (by increasing distance) within tolerance of the nearest of their group, as near, by index; returns the
+// distance of the last group's nearest
+double order_as_near(search::Neighbours& v, double tolerance) {
+    double nearest = 0.;
+    for (auto first = v.begin(); first != v.end();) {
+        nearest = first->distance;
+
+        auto last = std::find_if(first, v.end(),
+                                 [nearest, tolerance](const auto& n) { return n.distance - nearest > tolerance; });
+        std::sort(first, last, [](const auto& a, const auto& b) { return a.index < b.index; });
+        first = last;
+    }
+    return nearest;
+}
+
+
 void check_radius(double radius) {
     if (!(radius >= 0.)) {
         throw exception::SearchError("Search: invalid radius " + std::to_string(radius), Here());
@@ -271,6 +287,7 @@ void Search::configure(const Spec& spec) {
         {"knn_or_radius", Mode::KNN_OR_RADIUS},
         {"knn_and_radius", Mode::KNN_AND_RADIUS},
         {"knn_or_same_radius", Mode::KNN_OR_SAME_RADIUS},
+        {"knn_stable", Mode::KNN_STABLE},
     };
 
     const auto name = spec.get_string("search", "nn");
@@ -282,7 +299,7 @@ void Search::configure(const Spec& spec) {
     mode_ = it->second;
 
     if (mode_ == Mode::KNN || mode_ == Mode::KNN_OR_RADIUS || mode_ == Mode::KNN_AND_RADIUS ||
-        mode_ == Mode::KNN_OR_SAME_RADIUS) {
+        mode_ == Mode::KNN_OR_SAME_RADIUS || mode_ == Mode::KNN_STABLE) {
         if (!spec.has("search-k")) {
             throw exception::SearchError("Search: search '" + name + "' requires 'search-k'", Here());
         }
@@ -297,7 +314,7 @@ void Search::configure(const Spec& spec) {
         check_radius(radius_);
     }
 
-    if (mode_ == Mode::KNN_OR_SAME_RADIUS) {
+    if (mode_ == Mode::KNN_OR_SAME_RADIUS || mode_ == Mode::KNN_STABLE) {
         tolerance_ = spec.get_double("search-tolerance", tolerance_);
         check_radius(tolerance_);
     }
@@ -325,6 +342,8 @@ Search::Neighbours Search::search(const Point& p) const {
             return search_knn_and_radius(p, k_, radius_);
         case Mode::KNN_OR_SAME_RADIUS:
             return search_knn_or_same_radius(p, k_, tolerance_);
+        case Mode::KNN_STABLE:
+            return search_knn_stable(p, k_, tolerance_);
     }
 
     NOTIMP;
@@ -458,6 +477,39 @@ Search::Neighbours Search::search_knn_or_same_radius(const Point& p, size_t k, d
     }
 
     return search_radius(p, knn.back().distance + tolerance);
+}
+
+
+Search::Neighbours Search::search_knn_stable(const Point& p, size_t k, double tolerance) const {
+    check_radius(tolerance);
+
+    if (k == 0) {
+        return {};
+    }
+
+    // one more than k tells if the kth's group continues past k (rarely), only then searched by radius
+    auto result = search_knn(p, k < size() ? k + 1 : k);
+    if (result.size() <= k) {
+        order_as_near(result, tolerance);
+        return result;
+    }
+
+    const auto next = result.back();
+    result.pop_back();
+
+    const auto nearest = order_as_near(result, tolerance);
+    if (next.distance - nearest > tolerance) {
+        return result;
+    }
+
+    // the kth's group continues past k: all of it, as grouped (searched wider, as the k-d tree compares its own way)
+    result = search_radius(p, nearest + 2. * tolerance);
+    result.erase(std::remove_if(result.begin(), result.end(),
+                                [nearest, tolerance](const auto& n) { return n.distance - nearest > tolerance; }),
+                 result.end());
+
+    order_as_near(result, tolerance);
+    return result;
 }
 
 

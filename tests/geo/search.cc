@@ -89,6 +89,17 @@ Neighbours brute_force_stable(const std::vector<PointXYZ>& points, const PointXY
 }
 
 
+// groups (within tolerance of their nearest) by index, of those within radius or as near as it
+Neighbours brute_force_radius_stable(const std::vector<PointXYZ>& points, const PointXYZ& q, double radius,
+                                     double tolerance) {
+    auto all = brute_force_stable(points, q, points.size(), tolerance);
+    all.erase(std::remove_if(all.begin(), all.end(),
+                             [radius, tolerance](const auto& n) { return n.distance - radius > tolerance; }),
+              all.end());
+    return all;
+}
+
+
 std::vector<PointXYZ> random_points_on_unit_sphere(size_t n, unsigned seed) {
     std::mt19937 gen(seed);
     std::uniform_real_distribution<double> lon(-180., 180.);
@@ -221,6 +232,15 @@ CASE("Search: search(point), configured behaviour") {
         EXPECT(indices(search->search(r)) == std::vector<size_t>({1, 2}));
     }
 
+    SECTION("radius_stable") {
+        // point 2 as near as the radius, within tolerance
+        const PointXYZ r{1.45, 0., 0.};
+        auto search = make({{"search", "radius_stable"}, {"search-radius", 0.5}, {"search-tolerance", 0.2}});
+        EXPECT(search->search(r) == search->search_radius_stable(r, 0.5, 0.2));
+        EXPECT(indices(search->search(r)) == std::vector<size_t>({1, 2}));
+        EXPECT(indices(search->search_radius(r, 0.5)) == std::vector<size_t>({1}));
+    }
+
     SECTION("invalid configuration") {
         EXPECT_THROWS_AS(make({{"search", "unknown"}}), exception::SearchError);
         EXPECT_THROWS_AS(make({{"search", "knn"}}), exception::SearchError);
@@ -232,6 +252,7 @@ CASE("Search: search(point), configured behaviour") {
         EXPECT_THROWS_AS(make({{"search", "knn_or_same_radius"}, {"search-k", 1}, {"search-tolerance", -1.}}),
                          exception::SearchError);
         EXPECT_THROWS_AS(make({{"search", "knn_stable"}}), exception::SearchError);
+        EXPECT_THROWS_AS(make({{"search", "radius_stable"}}), exception::SearchError);
         EXPECT_THROWS_AS(make({{"search", "knn_stable"}, {"search-k", 1}, {"search-tolerance", -1.}}),
                          exception::SearchError);
     }
@@ -319,6 +340,17 @@ CASE("Search: search_knn_stable, as near within tolerance by index") {
     SECTION("k = 0: nothing") {
         EXPECT(search.search_knn_stable(origin, 0).empty());
     }
+
+    SECTION("search_radius_stable: within radius, or as near as it, by index if as near") {
+        EXPECT(indices(search.search_radius_stable(origin, 1000.)) == std::vector<size_t>({0, 1, 2, 4}));
+
+        EXPECT(indices(search.search_radius(origin, 999.95)) == std::vector<size_t>({4}));
+        EXPECT(indices(search.search_radius_stable(origin, 999.95, 0.15)) == std::vector<size_t>({1, 4}));
+
+        EXPECT(search.search_radius_stable(origin, 0.).empty());
+        EXPECT_THROWS_AS(search.search_radius_stable(origin, -1.), exception::SearchError);
+        EXPECT_THROWS_AS(search.search_radius_stable(origin, 1., -1.), exception::SearchError);
+    }
 }
 
 
@@ -365,6 +397,17 @@ CASE("Search: search_knn_stable, the same on any platform") {
             const auto a = fast.search_knn_stable(q, 4);
             EXPECT(insertion.search_knn_stable(q, 4) == a);
             EXPECT(indices(other.search_knn_stable(q, 4)) == indices(a));
+
+            const auto r = fast.search_radius_stable(q, a.back().distance);
+            EXPECT(insertion.search_radius_stable(q, a.back().distance) == r);
+            EXPECT(indices(other.search_radius_stable(q, a.back().distance)) == indices(r));
+        }
+    }
+
+    SECTION("a radius as the distance to both: both, by index") {
+        for (size_t i = 0; i < queries.size(); ++i) {
+            const auto d = fast.search_knn(queries[i], 1).front().distance;
+            EXPECT(indices(fast.search_radius_stable(queries[i], d)) == expected[i]);
         }
     }
 
@@ -651,6 +694,7 @@ CASE("Search: compared to brute force") {
                 // groups of distances within tol (of unit sphere points, about a tenth apart)
                 constexpr double tol = 0.01;
                 EXPECT(search.search_knn_stable(q, k, tol) == brute_force_stable(points, q, k, tol));
+                EXPECT(search.search_radius_stable(q, rad, tol) == brute_force_radius_stable(points, q, rad, tol));
             }
 
             // not left in the cache directory (so built on every run)

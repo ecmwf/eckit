@@ -288,6 +288,7 @@ void Search::configure(const Spec& spec) {
         {"knn_and_radius", Mode::KNN_AND_RADIUS},
         {"knn_or_same_radius", Mode::KNN_OR_SAME_RADIUS},
         {"knn_stable", Mode::KNN_STABLE},
+        {"radius_stable", Mode::RADIUS_STABLE},
     };
 
     const auto name = spec.get_string("search", "nn");
@@ -306,7 +307,8 @@ void Search::configure(const Spec& spec) {
         k_ = spec.get_unsigned("search-k");
     }
 
-    if (mode_ == Mode::RADIUS || mode_ == Mode::KNN_OR_RADIUS || mode_ == Mode::KNN_AND_RADIUS) {
+    if (mode_ == Mode::RADIUS || mode_ == Mode::KNN_OR_RADIUS || mode_ == Mode::KNN_AND_RADIUS ||
+        mode_ == Mode::RADIUS_STABLE) {
         if (!spec.has("search-radius")) {
             throw exception::SearchError("Search: search '" + name + "' requires 'search-radius'", Here());
         }
@@ -314,7 +316,7 @@ void Search::configure(const Spec& spec) {
         check_radius(radius_);
     }
 
-    if (mode_ == Mode::KNN_OR_SAME_RADIUS || mode_ == Mode::KNN_STABLE) {
+    if (mode_ == Mode::KNN_OR_SAME_RADIUS || mode_ == Mode::KNN_STABLE || mode_ == Mode::RADIUS_STABLE) {
         tolerance_ = spec.get_double("search-tolerance", tolerance_);
         check_radius(tolerance_);
     }
@@ -344,6 +346,8 @@ Search::Neighbours Search::search(const Point& p) const {
             return search_knn_or_same_radius(p, k_, tolerance_);
         case Mode::KNN_STABLE:
             return search_knn_stable(p, k_, tolerance_);
+        case Mode::RADIUS_STABLE:
+            return search_radius_stable(p, radius_, tolerance_);
     }
 
     NOTIMP;
@@ -506,6 +510,21 @@ Search::Neighbours Search::search_knn_stable(const Point& p, size_t k, double to
     result = search_radius(p, nearest + 2. * tolerance);
     result.erase(std::remove_if(result.begin(), result.end(),
                                 [nearest, tolerance](const auto& n) { return n.distance - nearest > tolerance; }),
+                 result.end());
+
+    order_as_near(result, tolerance);
+    return result;
+}
+
+
+Search::Neighbours Search::search_radius_stable(const Point& p, double radius, double tolerance) const {
+    check_radius(radius);
+    check_radius(tolerance);
+
+    // also those as near as the radius, searched wider (as the k-d tree compares its own way)
+    auto result = search_radius(p, radius + 2. * tolerance);
+    result.erase(std::remove_if(result.begin(), result.end(),
+                                [radius, tolerance](const auto& n) { return n.distance - radius > tolerance; }),
                  result.end());
 
     order_as_near(result, tolerance);

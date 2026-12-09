@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 
+#include <algorithm>
+#include <cmath>
 #include <cstddef>
+#include <utility>
 #include <vector>
 
 #include "eckit/container/KDTree.h"
@@ -100,12 +103,6 @@ bool isAnyPointInBoxInterior(const KDTreeX<TreeTraits>& tree, const typename KDT
 
 //----------------------------------------------------------------------------------------------------------------------
 
-#define EXPECT_POINT_EQUAL(a, b)                       \
-    for (size_t i = 0; i < Point::dimensions(); ++i) { \
-        EXPECT(a.x(i) == b.x(i));                      \
-    }
-
-
 CASE("test_eckit_container_kdtree_constructor") {
     using Tree  = KDTreeMemory<TestTreeTrait>;
     using Point = Tree::PointType;
@@ -127,18 +124,18 @@ CASE("test_eckit_container_kdtree_constructor") {
 
     SECTION("test single closest point") {
         // a point similar to an existing one
-        EXPECT_POINT_EQUAL(ref, kd.nearestNeighbour(ref + Point{0.1, 0.1}).point());
+        EXPECT(points_equal(ref, kd.nearestNeighbour(ref + Point{0.1, 0.1}).point()));
 
         // exact match to a point
-        EXPECT_POINT_EQUAL(ref, kd.nearestNeighbour(ref).point());
+        EXPECT(points_equal(ref, kd.nearestNeighbour(ref).point()));
 
         // off the scale, i.e. not within a group of points (+)
-        EXPECT_POINT_EQUAL(points.back().point(),
-                           kd.nearestNeighbour(points.back().point() + Point{1000., 0.}).point());
+        auto east = points.back().point() + Point{1000., 0.};
+        EXPECT(points_equal(points.back().point(), kd.nearestNeighbour(east).point()));
 
         // off the scale, i.e. not within a group of points (-)
-        EXPECT_POINT_EQUAL(points.front().point(),
-                           kd.nearestNeighbour(points.front().point() + Point{-1000., 0.}).point());
+        auto west = points.front().point() + Point{-1000., 0.};
+        EXPECT(points_equal(points.front().point(), kd.nearestNeighbour(west).point()));
     }
 
     SECTION("test N nearest") {
@@ -189,18 +186,18 @@ CASE("test_eckit_container_kdtree_insert") {
 
     SECTION("test single closest point") {
         // a point similar to an existing one
-        EXPECT_POINT_EQUAL(ref, kd.nearestNeighbour(ref + Point{0.1, 0.1}).point());
+        EXPECT(points_equal(ref, kd.nearestNeighbour(ref + Point{0.1, 0.1}).point()));
 
         // exact match to a point
-        EXPECT_POINT_EQUAL(ref, kd.nearestNeighbour(ref).point());
+        EXPECT(points_equal(ref, kd.nearestNeighbour(ref).point()));
 
         // off the scale, i.e. not within a group of points (+)
-        EXPECT_POINT_EQUAL(points.back().point(),
-                           kd.nearestNeighbour(points.back().point() + Point{1000., 0.}).point());
+        auto east = points.back().point() + Point{1000., 0.};
+        EXPECT(points_equal(points.back().point(), kd.nearestNeighbour(east).point()));
 
         // off the scale, i.e. not within a group of points (-)
-        EXPECT_POINT_EQUAL(points.front().point(),
-                           kd.nearestNeighbour(points.front().point() + Point{-1000., 0.}).point());
+        auto west = points.front().point() + Point{-1000., 0.};
+        EXPECT(points_equal(points.front().point(), kd.nearestNeighbour(west).point()));
     }
 
     SECTION("test N nearest") {
@@ -233,13 +230,7 @@ CASE("test_kdtree_mapped") {
     auto passTest = [&](Tree& kd, const Point& p) -> bool {
         // perturb it a little
         // we should find the same point
-        auto nr = kd.nearestNeighbour(p + Point{0.1, 0.1}).point();
-        for (size_t i = 0; i < Point::dimensions(); ++i) {
-            if (nr.x(i) != p.x(i)) {
-                return false;
-            }
-        }
-        return true;
+        return points_equal(kd.nearestNeighbour(p + Point{0.1, 0.1}).point(), p);
     };
 
     PathName path("test_kdtree_mapped.kdtree");
@@ -288,6 +279,238 @@ CASE("test_kdtree_iterate_empty") {
     EXPECT(count == 0);
     EXPECT(kd.empty());
 }
+
+//----------------------------------------------------------------------------------------------------------------------
+
+// Searches with points exactly as near: their order in a result is not defined (the candidates are sorted by distance
+// only, so it is down to the candidate queue, and changed with it, see ecmwf/atlas#506). Results are checked against a
+// brute force search, comparing distances, and payloads with those as near ordered by payload.
+
+
+struct IndexTreeTrait {
+    using Point   = PointXYZ;
+    using Payload = size_t;
+};
+
+
+using IndexTree       = KDTreeMemory<IndexTreeTrait>;
+using DistancePayload = std::pair<double, size_t>;
+
+
+std::vector<DistancePayload> by_distance(const IndexTree::NodeList& list) {
+    std::vector<DistancePayload> result;
+    result.reserve(list.size());
+
+    for (const auto& info : list) {
+        result.emplace_back(info.distance(), info.payload());
+    }
+
+    std::sort(result.begin(), result.end());
+    return result;
+}
+
+
+std::vector<DistancePayload> brute_force(const std::vector<PointXYZ>& points, const PointXYZ& p) {
+    std::vector<DistancePayload> result;
+    result.reserve(points.size());
+
+    for (size_t i = 0; i < points.size(); ++i) {
+        result.emplace_back(PointXYZ::distance(p, points[i]), i);
+    }
+
+    std::sort(result.begin(), result.end());
+    return result;
+}
+
+
+// Nearest first, at the distances of the k nearest, each point once and at its distance; those nearer than the kth are
+// the expected ones, and of those as near as the kth any can be kept
+void check_k_nearest(IndexTree& tree, const std::vector<PointXYZ>& points, const PointXYZ& p, size_t k) {
+    const auto list     = tree.kNearestNeighbours(p, k);
+    const auto expected = brute_force(points, p);
+
+    const auto n = std::min(k, points.size());
+    EXPECT_EQUAL(list.size(), n);
+
+    std::vector<bool> found(points.size(), false);
+
+    for (size_t i = 0; i < n; ++i) {
+        EXPECT(i == 0 || list[i - 1].distance() <= list[i].distance());
+        EXPECT_EQUAL(list[i].distance(), expected[i].first);
+
+        const auto j = list[i].payload();
+        EXPECT(j < points.size());
+        EXPECT_NOT(found[j]);
+        EXPECT_EQUAL(PointXYZ::distance(p, points[j]), list[i].distance());
+
+        found[j] = true;
+    }
+
+    if (n == 0) {
+        return;
+    }
+
+    const auto result = by_distance(list);
+    const auto kth    = expected[n - 1].first;
+    const auto all    = n == points.size() || kth < expected[n].first;
+
+    for (size_t i = 0; i < n; ++i) {
+        if (all || expected[i].first < kth) {
+            EXPECT(result[i] == expected[i]);
+        }
+    }
+}
+
+
+void check_in_sphere(IndexTree& tree, const std::vector<PointXYZ>& points, const PointXYZ& p, double radius) {
+    const auto list = tree.findInSphere(p, radius);
+
+    for (size_t i = 1; i < list.size(); ++i) {
+        EXPECT(list[i - 1].distance() <= list[i].distance());
+    }
+
+    auto expected = brute_force(points, p);
+
+    auto beyond = std::find_if(expected.begin(), expected.end(),
+                               [radius](const DistancePayload& dp) { return dp.first > radius; });
+    expected.erase(beyond, expected.end());
+
+    EXPECT(by_distance(list) == expected);
+}
+
+
+// Trees built at once and by insertion (a different structure, so a different order of visiting the points)
+std::vector<IndexTree> make_trees(const std::vector<PointXYZ>& points) {
+    std::vector<IndexTree::Value> values;
+    for (size_t i = 0; i < points.size(); ++i) {
+        values.emplace_back(points[i], i);
+    }
+
+    std::vector<IndexTree> trees(2);
+
+    trees[0].build(values.begin(), values.end());
+
+    for (const auto& value : values) {
+        trees[1].insert(value);
+    }
+
+    return trees;
+}
+
+
+CASE("k nearest and in sphere, points as near on a lattice") {
+    // 10x10 lattice (z = 0): around a cell's centre, points are as near by fours (and eights) exactly
+    std::vector<PointXYZ> points;
+    for (size_t i = 0; i < 10; ++i) {
+        for (size_t j = 0; j < 10; ++j) {
+            points.emplace_back(static_cast<double>(i), static_cast<double>(j), 0.);
+        }
+    }
+
+    const std::vector<PointXYZ> queries{PointXYZ{4.5, 4.5, 0.}, PointXYZ{4., 4., 0.}, PointXYZ{0., 0., 0.},
+                                        PointXYZ{9.5, 4.5, 0.}, PointXYZ{-3., 4.5, 0.}};
+
+    const std::vector<double> radii{0., 0.5, 1., std::sqrt(0.5), std::sqrt(2.5), 3.};
+
+    auto trees = make_trees(points);
+
+    for (auto& tree : trees) {
+        for (const auto& p : queries) {
+            for (size_t k = 0; k <= 20; ++k) {
+                check_k_nearest(tree, points, p, k);
+            }
+
+            check_k_nearest(tree, points, p, points.size());
+            check_k_nearest(tree, points, p, points.size() + 1);
+
+            for (const auto& radius : radii) {
+                check_in_sphere(tree, points, p, radius);
+            }
+        }
+    }
+
+    // the 4 nearest the centre of a cell are exactly as near, and ordered by payload are the cell's corners
+    const auto result = by_distance(trees[0].kNearestNeighbours(PointXYZ{4.5, 4.5, 0.}, 4));
+
+    const std::vector<size_t> corners{44, 45, 54, 55};
+    EXPECT_EQUAL(result.size(), corners.size());
+
+    for (size_t i = 0; i < corners.size(); ++i) {
+        EXPECT_EQUAL(result[i].first, result[0].first);
+        EXPECT_EQUAL(result[i].second, corners[i]);
+    }
+}
+
+
+CASE("k nearest and in sphere, points as near mirrored about a meridian") {
+    // rows of points on the unit sphere mirrored about the 180 meridian (as of a Gaussian grid, which is how atlas'
+    // k-d tree test found it): mirrored points (y and -y) are as near a point of the meridian (y = 0) to the last bit
+    const double degree = std::atan(1.) / 45.;
+
+    std::vector<PointXYZ> points;
+    for (size_t row = 0; row < 6; ++row) {
+        const double lat = (32.5 + 5. * static_cast<double>(row)) * degree;
+
+        // rows alternately with a point on the meridian, and with the points either side of it
+        const double offset = row % 2 == 0 ? 0. : 2.5;
+
+        for (size_t j = 0; j < 8; ++j) {
+            const double lon = (offset + 5. * static_cast<double>(j)) * degree;
+
+            const double x = -std::cos(lat) * std::cos(lon);
+            const double y = std::cos(lat) * std::sin(lon);
+            const double z = std::sin(lat);
+
+            points.emplace_back(x, y, z);
+            if (lon > 0.) {
+                points.emplace_back(x, -y, z);
+            }
+        }
+    }
+
+    const std::vector<PointXYZ> queries{
+        PointXYZ{-std::cos(45. * degree), 0., std::sin(45. * degree)},
+        PointXYZ{-std::cos(40. * degree), 0., std::sin(40. * degree)},
+        PointXYZ{-std::cos(47.5 * degree), 0., std::sin(47.5 * degree)},
+    };
+
+    const std::vector<double> radii{0.01, 0.05, 0.1, 0.2, 2.};
+
+    auto trees = make_trees(points);
+
+    for (auto& tree : trees) {
+        for (const auto& p : queries) {
+            for (size_t k = 0; k <= 24; ++k) {
+                check_k_nearest(tree, points, p, k);
+            }
+
+            check_k_nearest(tree, points, p, points.size());
+
+            for (const auto& radius : radii) {
+                check_in_sphere(tree, points, p, radius);
+            }
+        }
+    }
+
+    // the condition itself: of the 4 nearest, some exactly as near, mirrored
+    const auto result = by_distance(trees[0].kNearestNeighbours(queries[0], 4));
+    EXPECT_EQUAL(result.size(), 4);
+
+    size_t mirrored = 0;
+
+    for (size_t i = 1; i < result.size(); ++i) {
+        if (result[i - 1].first == result[i].first) {
+            const auto& a = points[result[i - 1].second];
+            const auto& b = points[result[i].second];
+
+            EXPECT(points_equal(a, PointXYZ{b.X(), -b.Y(), b.Z()}));
+            ++mirrored;
+        }
+    }
+
+    EXPECT(mirrored > 0);
+}
+
 
 //----------------------------------------------------------------------------------------------------------------------
 

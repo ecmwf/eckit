@@ -4,6 +4,7 @@
 # Cubed sphere (type cubed_sphere) and LFRic (Met Office) cubed sphere: cell centres (CS-LFR-<n>-C, also
 # CS-LFR-<n>), vertices (CS-LFR-<n>-V) and edge midpoints (CS-LFR-<n>-E), (lon, lat) in degrees
 
+import numpy as np
 import pytest
 
 from eckit.geo import BoundingBox
@@ -95,8 +96,6 @@ def test_lfric_c48():
 
 
 def test_panels():
-    np = pytest.importorskip("numpy")
-
     n = 6
     grid = Grid(grid=f"CS-LFR-{n}")
     lat, lon = (np.array(c).reshape(6, n, n) for c in grid.to_latlons())  # panel, row, column

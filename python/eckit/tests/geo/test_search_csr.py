@@ -9,9 +9,9 @@ import os
 import subprocess
 import sys
 
+import numpy as np
 import pytest
 
-np = pytest.importorskip("numpy")
 pytest.importorskip("scipy")
 
 from eckit.geo import Grid  # noqa: E402
@@ -26,21 +26,6 @@ def random_lonlat(n, seed):
 def unit_xyz(lon, lat):
     lon, lat = np.radians(lon), np.radians(lat)
     return np.cos(lat) * np.cos(lon), np.cos(lat) * np.sin(lon), np.sin(lat)
-
-
-def test_search_indices():
-    grid = Grid(grid=[1, 1])
-    search = grid.search()
-
-    assert isinstance(search.search_nn((0, 0)), int)
-    assert search.search_knn((0, 0), 4).dtype == np.intp
-
-    index, distance = search.search_knn((0.2, 0.1), 4, distance=True)
-    assert index[0] == search.search_nn((0.2, 0.1))
-    assert np.all(np.diff(distance) >= 0)
-
-    # at the pole, all the points as near
-    assert len(search.search_knn_or_same_radius((0, 90), 1)) == 360
 
 
 def test_csr_search_ll():

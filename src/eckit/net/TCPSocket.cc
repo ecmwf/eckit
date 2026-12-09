@@ -583,7 +583,16 @@ int TCPSocket::createSocket(int port, const SocketOptions& opts) {
         sin.sin_addr.s_addr = ::inet_addr(addr.c_str());
     }
 
+    int attempt = 0;
     while (::bind(s, reinterpret_cast<sockaddr*>(&sin), sizeof(sin)) == -1) {
+        int err = errno;
+        if (opts.bindRetries() >= 0 && ++attempt >= opts.bindRetries()) {
+            ::close(s);
+            std::ostringstream msg;
+            msg << "bind to " << (addr.empty() ? "any address" : addr) << " port" << localPort_;
+            throw FailedSystemCall(msg.str(), Here(), err);
+        }
+
         Log::warning() << "bind port " << localPort_ << " " << addr << Log::syserr << std::endl;
         ::sleep(5);
     }

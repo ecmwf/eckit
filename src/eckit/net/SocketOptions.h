@@ -70,6 +70,11 @@ struct SocketOptions {
         return *this;
     }
 
+    SocketOptions& bindRetries(int retries) {
+        bindRetries_ = retries;
+        return *this;
+    }
+
     bool reusePort() const { return reusePort_; }
     bool reuseAddr() const { return reuseAddr_; }
     bool keepAlive() const { return keepAlive_; }
@@ -80,6 +85,8 @@ struct SocketOptions {
     int listenBacklog() const { return listenBacklog_; }
     int receiveBufferSize() const { return receiveBufferSize_; }
     int sendBufferSize() const { return sendBufferSize_; }
+
+    int bindRetries() const { return bindRetries_; }
 
     std::string bindAddress() const { return bindAddr_; }
 
@@ -104,6 +111,9 @@ private:
 
     /// size in bytes of the send buffer
     int sendBufferSize_ = 0;
+
+    /// Retries of a failed bind, 5 seconds apart. Negative: retry for ever
+    int bindRetries_ = -1;
 
     /// SO_REUSEPORT is useful if multiple threads want to bind to the same port and OS handles load balancing
     /// otherwise better not to set it.

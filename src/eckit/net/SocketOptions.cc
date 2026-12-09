@@ -51,7 +51,8 @@ void SocketOptions::print(std::ostream& s) const {
       << "ipLowDelay=" << ipLowDelay_ << ", "
       << "tcpNoDelay=" << tcpNoDelay_ << ", "
       << "receiveBufferSize=" << receiveBufferSize_ << ", "
-      << "sendBufferSize=" << sendBufferSize_ << "]" << std::endl;
+      << "sendBufferSize=" << sendBufferSize_ << ", "
+      << "bindRetries=" << bindRetries_ << "]" << std::endl;
 }
 
 SocketOptions SocketOptions::none() {

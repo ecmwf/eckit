@@ -77,6 +77,23 @@ CASE("A unix listener serves connections through the Socket interface") {
     });
 }
 
+CASE("A TCP server with no bind retries fails at once when its port is in use") {
+    EphemeralTCPServer holder;
+    int port = holder.localPort();
+
+    // A hang is the failure to be caught here
+    ::alarm(3);
+
+    // The options of a server, as it needs to be sure that the port is not in use
+    TCPServer second(port, SocketOptions::server().bindRetries(0));
+    EXPECT_THROWS_AS(second.socket(), FailedSystemCall);
+
+    ::alarm(0);
+
+    // and the port is still held by the first
+    EXPECT_EQUAL(holder.localPort(), port);
+}
+
 CASE("Connecting fails at once when no server is listening") {
     UnixSocketClient client;
     EXPECT_THROWS_AS(client.connect(socketPath()), FailedSystemCall);

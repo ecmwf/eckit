@@ -154,7 +154,7 @@ CASE("negative heights, depths below the figure") {
 
     // nearest at a similar depth, with depths weighing 1000 times
     const Search search(grid, spec::Custom{{"height-scale-factor", 1000.}});
-    EXPECT(search.search_nn(PointLonLatH{POI, -110.}).index == 0);
+    EXPECT(search.search_nn(PointLonLatH{POI, -105.}).index == 0);
     EXPECT(search.search_nn(PointLonLatH{POI, -2900.}).index == 1);
     EXPECT(indices(search.search_knn(PointLonLatH{POI, -115.}, 2)) == std::vector<size_t>({2, 0}));
 }

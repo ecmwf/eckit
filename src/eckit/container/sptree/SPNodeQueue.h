@@ -69,8 +69,13 @@ public:
             heap_.emplace_back(n, id, d);
             std::push_heap(heap_.begin(), heap_.end());
         }
-        else if (k_ > 0 && d < heap_.front().distance_) {
-            replace_top(NodeInfo(n, id, d));
+        else if (k_ > 0 && d <= heap_.front().distance_) {
+            // as near as the farthest: replaces it only if before it, so the candidates kept don't depend on the
+            // order they are found in
+            NodeInfo info(n, id, d);
+            if (info < heap_.front()) {
+                replace_top(info);
+            }
         }
     }
 

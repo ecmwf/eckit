@@ -1,9 +1,23 @@
 # SPDX-FileCopyrightText: 1996- European Centre for Medium-Range Weather Forecasts (ECMWF)
 # SPDX-License-Identifier: Apache-2.0
 
-# Require Cython; Install destination: prefix-relative site-packages
+# Cython, as run by this Python (below)
 execute_process(
-    COMMAND ${Python3_EXECUTABLE} -c "import cython; import sysconfig; print(sysconfig.get_path('platlib', vars={'platbase': '${CMAKE_INSTALL_PREFIX}', 'base': '${CMAKE_INSTALL_PREFIX}'}))"
+    COMMAND ${Python3_EXECUTABLE} -m cython --version
+    RESULT_VARIABLE _cython_result
+    OUTPUT_VARIABLE _cython_version
+    ERROR_VARIABLE _cython_version
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    ERROR_STRIP_TRAILING_WHITESPACE
+)
+if(NOT _cython_result EQUAL 0)
+    ecbuild_critical("Feature PYTHON requires Cython for ${Python3_EXECUTABLE}: ${_cython_version}")
+endif()
+ecbuild_info("Found ${_cython_version} for ${Python3_EXECUTABLE}")
+
+# Install destination: prefix-relative site-packages
+execute_process(
+    COMMAND ${Python3_EXECUTABLE} -c "import sysconfig; print(sysconfig.get_path('platlib', vars={'platbase': '${CMAKE_INSTALL_PREFIX}', 'base': '${CMAKE_INSTALL_PREFIX}'}))"
     OUTPUT_VARIABLE _python_sitearch
     OUTPUT_STRIP_TRAILING_WHITESPACE
     COMMAND_ERROR_IS_FATAL ANY

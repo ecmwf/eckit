@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 
+import numpy as np
 import pytest
 from eckit.geo import Grid
 
@@ -40,8 +41,6 @@ def test_regular_xy():
 
 
 def test_to_points_numpy():
-    np = pytest.importorskip("numpy")
-
     points = Grid(SPEC).to_points()
     assert all(isinstance(v, np.ndarray) and v.dtype == np.float64 and v.shape == (6,) for v in points.values())
 

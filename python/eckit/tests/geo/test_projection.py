@@ -2,13 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 
 
+import numpy as np
 import pytest
 from eckit.geo import Projection
-
-try:
-    import numpy as np
-except ImportError:  # numpy is optional
-    np = None
 
 LL = ("longitude", "latitude")
 LLH = ("longitude", "latitude", "height")
@@ -79,6 +75,7 @@ def test_projection_eqc_scalars_and_lists():
     assert eqc.inv(10.0, 20.0) == pytest.approx((10.0, 20.0))
 
     x, y = eqc.fwd([0.0, 10.0, 20.0], [0.0, 20.0, 40.0])
+    assert isinstance(x, np.ndarray) and isinstance(y, np.ndarray)  # lists give arrays too
     assert list(x) == pytest.approx([0.0, 10.0, 20.0])
     assert list(y) == pytest.approx([0.0, 20.0, 40.0])
 
@@ -87,7 +84,6 @@ def test_projection_eqc_scalars_and_lists():
     assert list(lat) == pytest.approx([0.0, 20.0, 40.0])
 
 
-@pytest.mark.skipif(np is None, reason="numpy not available")
 def test_projection_eqc_numpy():
     eqc = Projection(type="eqc")
 
@@ -101,7 +97,6 @@ def test_projection_eqc_numpy():
     assert lat == pytest.approx([0.0, 20.0, 40.0])
 
 
-@pytest.mark.skipif(np is None, reason="numpy not available")
 def test_projection_rotation():
     # fwd: geographic (lon, lat) to the rotated sphere (as PROJ ob_tran), inv the reverse
     rotation = Projection(type="rotation", south_pole=[10.0, -40.0])
@@ -216,7 +211,6 @@ def test_projection_reverse(spec, expected):
     assert reverse.inv(*p) == pytest.approx(q)
 
 
-@pytest.mark.skipif(np is None, reason="numpy not available")
 def test_projection_coordinates_forms():
     # the same point, given in all the supported forms
     eqc = Projection(type="eqc", lat_ts=60.0)
@@ -232,7 +226,6 @@ def test_projection_coordinates_forms():
     assert all(isinstance(c, float) for c in eqc.fwd(10.0, 20.0))
 
 
-@pytest.mark.skipif(np is None, reason="numpy not available")
 def test_projection_arrays():
     eqc = Projection(type="eqc", lat_ts=60.0)
 
@@ -264,7 +257,6 @@ def test_projection_arrays():
     assert x0.size == 0 and y0.size == 0
 
 
-@pytest.mark.skipif(np is None, reason="numpy not available")
 def test_projection_arrays_lonlat_to_xyz():
     to_xyz = Projection(type="ll-to-xyz", R=1.0)
     assert (to_xyz.source_point_coordinates, to_xyz.target_point_coordinates) == (LL, XYZ)
@@ -279,7 +271,6 @@ def test_projection_arrays_lonlat_to_xyz():
     assert lon[:2] == pytest.approx([0.0, 90.0], abs=EPS_LL)  # longitude at the pole is arbitrary
 
 
-@pytest.mark.skipif(np is None, reason="numpy not available")
 def test_projection_arguments_rejected():
     eqc = Projection(type="eqc")
 
@@ -350,7 +341,6 @@ def test_projection_llh_to_xyz():
         Projection(type="llh-to-xyz", R=1.0, height_scale_factor=-1.0)
 
 
-@pytest.mark.skipif(np is None, reason="numpy not available")
 def test_projection_llh_to_xyz_numpy():
     llh = Projection(type="llh-to-xyz", R=1.0, height_scale_factor=2.0)
     lon = np.array([0.0, 90.0, 0.0])

@@ -6,11 +6,12 @@ cimport eckit_geo_projection
 from cpython.pycapsule cimport PyCapsule_GetPointer
 from cpython.pycapsule cimport PyCapsule_New
 from cython.operator cimport dereference
-from libc.string cimport memcpy
 from libcpp.vector cimport vector
 
 from eckit.geo._eckit_geo import _spec_str
 from eckit.geo._eckit_geo_figure import Figure
+
+include "arrays.pxi"
 
 
 cdef class Projection:
@@ -70,54 +71,28 @@ cdef class Projection:
             )
         coordinates = [named[name] for name in names] if named else ordered
 
-        # to vectors: all scalars (one point) or 1-d array-likes (many points)
-        cdef vector[vector[double]] v = vector[vector[double]](3)
-        cdef const double[::1] buffer
-        scalars = set()
-        for k, c in enumerate(coordinates):
-            try:
-                len(c)
-                scalars.add(False)
-            except TypeError:
-                scalars.add(True)
-                v[k].push_back(c)
-                continue
-
-            if getattr(c, "ndim", 1) != 1:
-                raise ValueError("Projection: coordinate arrays are 1-dimensional")
-            try:
-                buffer = c  # contiguous float64 buffers (eg. numpy) copied directly
-                if buffer.shape[0] > 0:
-                    v[k].assign(&buffer[0], &buffer[0] + buffer.shape[0])
-            except (TypeError, ValueError):
-                v[k] = [float(x) for x in c]
-
-        if len(scalars) > 1:
+        # all scalars (one point) or all 1-d array-likes (many points)
+        ndims = {np.ndim(c) for c in coordinates}
+        if not ndims <= {0, 1}:
+            raise ValueError("Projection: coordinate arrays are 1-dimensional")
+        if len(ndims) > 1:
             raise ValueError(
                 "Projection: coordinates are either all scalars or all 1-d array-likes"
             )
+
+        cdef vector[vector[double]] v = vector[vector[double]](3)
+        for k, c in enumerate(coordinates):
+            v[k] = _to_vector(c)
 
         cdef vector[vector[double]] w = (
             self._projection.fwd(v[0], v[1], v[2]) if forward else
             self._projection.inv(v[0], v[1], v[2])
         )
 
-        # from vectors: floats (one point), numpy arrays or lists (many points)
-        if True in scalars:
+        # floats (one point) or numpy arrays (many points)
+        if ndims == {0}:
             return tuple(c[0] for c in w)
-
-        try:
-            import numpy as np
-        except ImportError:  # numpy is optional
-            return tuple(list(c) for c in w)
-
-        cdef double[::1] array
-        out = tuple(np.empty(c.size()) for c in w)
-        for k in range(w.size()):
-            array = out[k]
-            if w[k].size() > 0:
-                memcpy(&array[0], w[k].data(), w[k].size() * sizeof(double))
-        return out
+        return tuple([_to_array(w[k]) for k in range(w.size())])
 
     def fwd(self, *coordinates, **named) -> tuple:
         """Project points from source_point_coordinates to target_point_coordinates.
@@ -126,10 +101,10 @@ cdef class Projection:
         length (many points).
 
         Returns a tuple as the target_point_coordinates (in size and order), of floats
-        (one point) or of 1-d numpy float64 arrays (lists without numpy). Points failing
-        to project result in NaN.
+        (one point) or of 1-d numpy float64 arrays (many points). Points failing to
+        project result in NaN.
 
-        Warning: coordinates are copied (to/from C++ vectors).
+        Warning: the arguments are copied (to C++ vectors), the results aren't.
         """
         return self._project(True, coordinates, named)
 

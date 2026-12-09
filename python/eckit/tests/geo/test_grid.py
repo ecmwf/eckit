@@ -4,6 +4,7 @@
 
 from json import loads
 
+import numpy as np
 import pytest
 
 from eckit.geo import Figure
@@ -81,7 +82,7 @@ def test_grid_unstructured_ll_from_coordinates():
     assert grid == Grid(_spec_str(dict(latitudes=lat, longitudes=lon)))
     assert grid == Grid(uid=grid.uid)
     assert grid.shape == (len(lat),)
-    assert list(map(list, grid.to_latlons())) == [list(lat), list(lon)]
+    np.testing.assert_array_equal(grid.to_latlons(), (lat, lon))
 
 
 def test_grid_to_unstructured_ll():
@@ -89,7 +90,7 @@ def test_grid_to_unstructured_ll():
 
     a = grid.to_unstructured_ll()
     assert a.type == "unstructured_ll"
-    assert list(map(list, a.to_latlons())) == list(map(list, grid.to_latlons()))
+    np.testing.assert_array_equal(a.to_latlons(), grid.to_latlons())
     assert a.uid == grid.uid  # no name given, same points -> same uid
 
     name = "custom-to-unstructured-ll"
@@ -230,6 +231,35 @@ def test_grid_point_coordinates(spec, coordinates):
     grid = Grid(spec)
     assert grid.point_coordinates == coordinates
     assert tuple(grid.to_points()) == coordinates
+
+
+def test_grid_coordinates_arrays():
+    grid = Grid(grid=[30, 30])
+    n = grid.size()
+
+    # 1-d float64 numpy arrays, one value per grid point
+    lat, lon = grid.to_latlons()
+    x, y, z = grid.to_xyz()
+    points = grid.to_points()
+
+    for a in (lat, lon, x, y, z, *points.values()):
+        assert isinstance(a, np.ndarray)
+        assert a.dtype == np.float64 and a.shape == (n,)
+
+    # distinct values, also as arrays
+    np.testing.assert_array_equal(grid.lat(), np.unique(lat)[::-1])
+    np.testing.assert_array_equal(grid.lon(), np.unique(lon))
+
+    # writable, and new on each call (not views of the grid, nor of each other)
+    assert lat.flags.writeable and not np.shares_memory(lat, lon)
+
+    lat[:] = 0.0
+    assert not np.array_equal(grid.to_latlons()[0], lat)
+
+    # and outliving the grid
+    expected = lon.copy()
+    del grid, points
+    np.testing.assert_array_equal(lon, expected)
 
 
 def test_grid_search():

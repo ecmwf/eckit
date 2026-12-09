@@ -332,7 +332,7 @@ ecbuild_add_option( FEATURE DOCS
 ecbuild_add_option( FEATURE PYTHON
                     DEFAULT OFF
                     DESCRIPTION "Build Python bindings (Cython)"
-                    REQUIRED_PACKAGES "Python3 COMPONENTS Interpreter Development.Module" )
+                    REQUIRED_PACKAGES "Python3 COMPONENTS Interpreter Development.Module NumPy" )
 
 ### c math library, needed when including "math.h"
 

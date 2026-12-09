@@ -88,7 +88,8 @@ if(eckit_HAVE_ECKIT_GEO)
         ${_src}/eckit_geo_figure.pxd
         ${_src}/eckit_geo_projection.pxd
         ${_src}/eckit_geo_grid.pxd
-        ${_src}/eckit_geo_search.pxd)
+        ${_src}/eckit_geo_search.pxd
+        ${_src}/arrays.pxi)
 
     foreach(_module area figure projection grid search)
         set(_target _eckit_geo_${_module})

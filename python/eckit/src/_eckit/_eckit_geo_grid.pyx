@@ -7,13 +7,14 @@ cimport eckit_geo_grid
 from cpython.pycapsule cimport PyCapsule_GetPointer
 from cpython.pycapsule cimport PyCapsule_New
 from cython.operator cimport dereference
-from libc.string cimport memcpy
 from libcpp.utility cimport pair
 from libcpp.vector cimport vector
 
 from eckit.geo._eckit_geo import _spec_str
 from eckit.geo._eckit_geo_figure import Figure
 from eckit.geo._eckit_geo_projection import Projection
+
+include "arrays.pxi"
 
 
 def _as_area(area):
@@ -25,32 +26,6 @@ def _as_area(area):
     if isinstance(area, BoundingBox):
         return Area(area.spec)
     return Area(area)
-
-
-cdef vector[double] _doubles(values) except *:
-    try:
-        import numpy as np
-    except ImportError:  # numpy is optional
-        return [float(x) for x in values]
-
-    cdef const double[::1] a = np.ascontiguousarray(values, dtype=np.float64).ravel()
-    cdef vector[double] v
-    if a.shape[0] > 0:
-        v.assign(&a[0], &a[0] + a.shape[0])
-    return v
-
-
-cdef _array(const vector[double]& v):
-    try:
-        import numpy as np
-    except ImportError:  # numpy is optional
-        return list(v)
-
-    out = np.empty(v.size())
-    cdef double[::1] a = out
-    if v.size() > 0:
-        memcpy(&a[0], v.data(), v.size() * sizeof(double))
-    return out
 
 
 cdef const eckit_geo_area.Area* _area_ptr(area):
@@ -80,8 +55,8 @@ cdef class Grid:
             keys = {"latitudes", "longitudes", "name", "duplicates_allowed"}
             if has_coordinates and set(spec) <= keys:
                 self._grid = new eckit_geo_grid.Unstructured(
-                    _doubles(spec["longitudes"]),
-                    _doubles(spec["latitudes"]),
+                    _to_vector(spec["longitudes"]),
+                    _to_vector(spec["latitudes"]),
                     spec.get("name", ""),
                     spec.get("duplicates_allowed", False),
                 )
@@ -90,9 +65,9 @@ cdef class Grid:
             # (longitude, latitude, height) points
             if set(spec) == {"longitudes", "latitudes", "heights"}:
                 self._grid = new eckit_geo_grid.UnstructuredLLH(
-                    _doubles(spec["longitudes"]),
-                    _doubles(spec["latitudes"]),
-                    _doubles(spec["heights"]),
+                    _to_vector(spec["longitudes"]),
+                    _to_vector(spec["latitudes"]),
+                    _to_vector(spec["heights"]),
                 )
                 return
 
@@ -107,18 +82,18 @@ cdef class Grid:
         return self.spec_str == other.spec_str
 
     def to_latlons(self):
-        """Latitudes and longitudes of the grid points (numpy arrays, or lists)."""
+        """Latitudes and longitudes of the grid points (numpy arrays)."""
         cdef pair[vector[double], vector[double]] latlons = self._grid.to_latlons()
-        return _array(latlons.first), _array(latlons.second)
+        return _to_array(latlons.first), _to_array(latlons.second)
 
     def to_xyz(self):
-        """Geocentric (x, y, z) of the grid points (numpy arrays, or lists)."""
+        """Geocentric (x, y, z) of the grid points (numpy arrays)."""
         cdef vector[vector[double]] xyz = self._grid.to_xyz()
-        return _array(xyz[0]), _array(xyz[1]), _array(xyz[2])
+        return _to_array(xyz[0]), _to_array(xyz[1]), _to_array(xyz[2])
 
     def to_points(self) -> dict:
         """Grid points, as a dict of coordinate name (see point_coordinates) to values
-        (numpy arrays, or lists)."""
+        (numpy arrays)."""
         names = self.point_coordinates
         cdef vector[vector[double]] w = (
             eckit_geo_grid.grid_points(dereference(self._grid))
@@ -127,7 +102,7 @@ cdef class Grid:
 
         out = {}
         for k in range(w.size()):
-            out[names[k]] = _array(w[k])
+            out[names[k]] = _to_array(w[k])
         return out
 
     @property
@@ -152,16 +127,16 @@ cdef class Grid:
         return self.lon()
 
     def x(self):
-        return _array(eckit_geo_grid.grid_x_values(dereference(self._grid)))
+        return _to_array(eckit_geo_grid.grid_x_values(dereference(self._grid)))
 
     def y(self):
-        return _array(eckit_geo_grid.grid_y_values(dereference(self._grid)))
+        return _to_array(eckit_geo_grid.grid_y_values(dereference(self._grid)))
 
     def lon(self):
-        return _array(eckit_geo_grid.grid_lon_values(dereference(self._grid)))
+        return _to_array(eckit_geo_grid.grid_lon_values(dereference(self._grid)))
 
     def lat(self):
-        return _array(eckit_geo_grid.grid_lat_values(dereference(self._grid)))
+        return _to_array(eckit_geo_grid.grid_lat_values(dereference(self._grid)))
 
     def crop(self, area) -> list:
         """Indices of the grid points in the area (Area, BoundingBox or spec), as the

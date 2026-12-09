@@ -19,8 +19,8 @@ POLYGONS = dict(
 
 def same_points(cropped, grid, indices) -> bool:
     """The cropped grid points (lon, lat) are those of the grid, by index"""
-    lat, lon = grid.to_latlons()
-    cropped_lat, cropped_lon = cropped.to_latlons()
+    lat, lon = grid.latlons()
+    cropped_lat, cropped_lon = cropped.latlons()
     return cropped_lat == pytest.approx([lat[i] for i in indices]) and [
         (x - lon[i] + 180) % 360 - 180 for x, i in zip(cropped_lon, indices)
     ] == pytest.approx([0] * len(indices))
@@ -43,8 +43,8 @@ def test_unprojected_grid_crop(spec, area):
     cropped = grid.cropped(area)
     assert cropped.size() == len(indices)
 
-    lat, lon = grid.to_latlons()
-    cropped_lat, cropped_lon = cropped.to_latlons()
+    lat, lon = grid.latlons()
+    cropped_lat, cropped_lon = cropped.latlons()
     assert cropped_lat == pytest.approx([lat[i] for i in indices])
     assert [(x - lon[i] + 180) % 360 - 180 for x, i in zip(cropped_lon, indices)] == pytest.approx([0] * len(indices))
 
@@ -77,7 +77,7 @@ def test_projected_grid_crop(spec, area):
     indices = grid.crop(area)
     assert indices and indices == sorted(indices)
 
-    lat, lon = grid.to_latlons()
+    lat, lon = grid.latlons()
     for i in indices:
         assert area.contains_point(lon[i], lat[i])
 
@@ -141,7 +141,7 @@ def test_global_grid_by_global_bounding_box_from_another_longitude(spec, type):
     assert sorted(indices) == list(range(grid.size()))
     assert indices != sorted(indices)
 
-    lat, lon = grid.to_latlons()
+    lat, lon = grid.latlons()
     first = [i for n, i in enumerate(indices) if n == 0 or lat[i] != lat[indices[n - 1]]]
     assert all((lon[i] + 180) % 360 == pytest.approx(0) for i in first)
 

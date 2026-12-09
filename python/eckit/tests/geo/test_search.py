@@ -13,7 +13,7 @@ from eckit.geo import projdb_is_available
 
 def test_nearest_grid_point():
     grid = Grid(grid=[1, 1])
-    lat, lon = grid.to_latlons()
+    lat, lon = grid.latlons()
 
     index, distance = grid.search().search_nn((-0.2, 51.6), distance=True)
 
@@ -23,7 +23,7 @@ def test_nearest_grid_point():
 
 def test_inverse_distance_weighting():
     grid = Grid(grid=[1, 1])
-    lat, _ = grid.to_latlons()
+    lat, _ = grid.latlons()
     field = lat  # a field of latitudes
 
     index, distance = grid.search().search_knn((10.3, 45.4), 4, distance=True)

@@ -83,7 +83,7 @@ def test_cache_report_follows_use():
 
 def test_cache_purge():
     grid = Grid(grid="O32")
-    latlons = grid.to_latlons()  # cached (e.g. Gaussian latitudes)
+    latlons = grid.latlons()  # cached (e.g. Gaussian latitudes)
     search = grid.search()
     nearest = search.search_nn((10, 20))
     assert cache()["memory"]["footprint"]["process"] > 0
@@ -93,7 +93,7 @@ def test_cache_purge():
     assert cache()["memory"]["crop"]["size"] == 0
 
     # in use, still valid
-    np.testing.assert_array_equal(grid.to_latlons(), latlons)
+    np.testing.assert_array_equal(grid.latlons(), latlons)
     assert search.search_nn((10, 20)) == nearest
 
 

@@ -34,18 +34,18 @@ def test_regular_xy():
     assert grid.point_coordinates == ("x", "y")
 
     # a dict of coordinate name to values
-    points = grid.to_points()
+    points = grid.points()
     assert list(points) == ["x", "y"]
     assert list(points["x"]) == [0, 1, 2, 0, 1, 2]
     assert list(points["y"]) == [0, 0, 0, 1, 1, 1]
 
 
-def test_to_points_numpy():
-    points = Grid(SPEC).to_points()
+def test_points_numpy():
+    points = Grid(SPEC).points()
     assert all(isinstance(v, np.ndarray) and v.dtype == np.float64 and v.shape == (6,) for v in points.values())
 
     # (lon, lat) grids
-    points = Grid(grid=[90, 90]).to_points()
+    points = Grid(grid=[90, 90]).points()
     assert list(points) == ["longitude", "latitude"]
     assert len(points["longitude"]) == len(points["latitude"]) == 3 * 4
 
@@ -53,7 +53,7 @@ def test_to_points_numpy():
 @pytest.mark.parametrize("order, expected", ORDERS)
 def test_regular_xy_reorder(order, expected):
     grid = Grid(SPEC)
-    points = list(zip(*grid.to_points().values()))
+    points = list(zip(*grid.points().values()))
 
     # grid point k is point ren[k] in the order
     ren = grid.reorder(order)
@@ -83,7 +83,7 @@ def test_regular_xy_alternating(order, expected):
     grid = Grid(dict(SPEC, order=order))
     assert grid.order == order
 
-    points = list(zip(*grid.to_points().values()))
+    points = list(zip(*grid.points().values()))
     assert points == expected
 
     # grid point k is point ren[k] in the order i+j+

@@ -7,7 +7,6 @@
 #include <algorithm>
 #include <limits>
 #include <utility>
-#include <vector>
 
 
 namespace eckit {
@@ -42,7 +41,7 @@ public:
 private:
 
     size_t k_;
-    std::vector<NodeInfo> heap_;  // max-heap by distance, at most k
+    NodeList heap_;  // max-heap by distance, at most k (the type of the result, so fill can move it)
 
     // the farthest replaced by a nearer one (a single sift down, rather than a push and a pop)
     void replace_top(const NodeInfo& info) {

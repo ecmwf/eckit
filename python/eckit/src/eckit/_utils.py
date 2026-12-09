@@ -1,6 +1,26 @@
 # SPDX-FileCopyrightText: 1996- European Centre for Medium-Range Weather Forecasts (ECMWF)
 # SPDX-License-Identifier: Apache-2.0
 
+try:
+    from warnings import deprecated
+except ImportError:  # Python < 3.13 (PEP 702)
+
+    def deprecated(message: str):
+        """Decorator of a deprecated function, warning (DeprecationWarning) when called."""
+        from functools import wraps
+        from warnings import warn
+
+        def decorator(f):
+            @wraps(f)
+            def wrapper(*args, **kwargs):
+                warn(message, DeprecationWarning, stacklevel=2)
+                return f(*args, **kwargs)
+
+            wrapper.__deprecated__ = message
+            return wrapper
+
+        return decorator
+
 
 def configure_projdb() -> None:
     """Point eckit's PROJ at the proj.db bundled in the eckitlib wheel, so projections work out of the box. Warns if it is not usable.

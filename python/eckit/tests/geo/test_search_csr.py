@@ -185,7 +185,7 @@ from eckit.geo import Grid, cache
 if cache()["disk"]["search"]["num_threads"] != {num_threads}:
     raise SystemExit(77)
 
-lat, lon = Grid(grid="O288").to_latlons()
+lat, lon = Grid(grid="O288").latlons()
 a = Grid(grid="O320").search(search="knn", k=4).csr_search_ll(lon, lat)
 assert a.shape == (342144, 421120)
 assert a.indptr[-1] == 4 * 342144

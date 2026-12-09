@@ -76,13 +76,13 @@ def test_grid_from_uid():
 def test_grid_unstructured_ll_from_coordinates():
     from eckit.geo._eckit_geo import _spec_str
 
-    lat, lon = Grid(grid="H4", order="nested").to_latlons()
+    lat, lon = Grid(grid="H4", order="nested").latlons()
     grid = Grid(latitudes=lat, longitudes=lon)
 
     assert grid == Grid(_spec_str(dict(latitudes=lat, longitudes=lon)))
     assert grid == Grid(uid=grid.uid)
     assert grid.shape == (len(lat),)
-    np.testing.assert_array_equal(grid.to_latlons(), (lat, lon))
+    np.testing.assert_array_equal(grid.latlons(), (lat, lon))
 
 
 def test_grid_to_unstructured_ll():
@@ -90,7 +90,7 @@ def test_grid_to_unstructured_ll():
 
     a = grid.to_unstructured_ll()
     assert a.type == "unstructured_ll"
-    np.testing.assert_array_equal(a.to_latlons(), grid.to_latlons())
+    np.testing.assert_array_equal(a.latlons(), grid.latlons())
     assert a.uid == grid.uid  # no name given, same points -> same uid
 
     name = "custom-to-unstructured-ll"
@@ -145,7 +145,7 @@ def test_grid_rotated_gg():
     grid = Grid(grid="F48", rotation=[30, 30])
     assert grid.spec == dict(grid="F48", projection=dict(south_pole=[30, 30], type="rotation"))
 
-    lats, lons = grid.to_latlons()
+    lats, lons = grid.latlons()
     assert list(lats[:3]) == pytest.approx([-28.57216851400726, -28.57292230625801, -28.57518290821670])
     assert list(lons[:3]) == pytest.approx([-150.00000000000000, -150.05319064425672, -150.10632666115495])
 
@@ -203,10 +203,10 @@ def test_grid_spec(spec, expected):
         (dict(grid=[30, 30], figure="wgs84"), 6378137.0, 6356752.314245),
     ],
 )
-def test_grid_to_xyz(spec, a, b):
+def test_grid_xyz(spec, a, b):
     grid = Grid(spec)
-    lat, _ = grid.to_latlons()
-    x, y, z = grid.to_xyz()
+    lat, _ = grid.latlons()
+    x, y, z = grid.xyz()
     assert len(x) == len(y) == len(z) == grid.size()
 
     # radius at the equator and the poles
@@ -230,7 +230,23 @@ def test_grid_to_xyz(spec, a, b):
 def test_grid_point_coordinates(spec, coordinates):
     grid = Grid(spec)
     assert grid.point_coordinates == coordinates
-    assert tuple(grid.to_points()) == coordinates
+    assert tuple(grid.points()) == coordinates
+
+
+def test_grid_coordinates_deprecated():
+    grid = Grid(grid=[30, 30])
+
+    with pytest.deprecated_call(match=r"latlons\(\)"):
+        np.testing.assert_array_equal(grid.to_latlons(), grid.latlons())
+
+    with pytest.deprecated_call(match=r"xyz\(\)"):
+        np.testing.assert_array_equal(grid.to_xyz(), grid.xyz())
+
+    with pytest.deprecated_call(match=r"points\(\)"):
+        points = grid.to_points()
+    assert list(points) == list(grid.points())
+    for name, values in grid.points().items():
+        np.testing.assert_array_equal(points[name], values)
 
 
 def test_grid_coordinates_arrays():
@@ -238,9 +254,9 @@ def test_grid_coordinates_arrays():
     n = grid.size()
 
     # 1-d float64 numpy arrays, one value per grid point
-    lat, lon = grid.to_latlons()
-    x, y, z = grid.to_xyz()
-    points = grid.to_points()
+    lat, lon = grid.latlons()
+    x, y, z = grid.xyz()
+    points = grid.points()
 
     for a in (lat, lon, x, y, z, *points.values()):
         assert isinstance(a, np.ndarray)
@@ -254,7 +270,7 @@ def test_grid_coordinates_arrays():
     assert lat.flags.writeable and not np.shares_memory(lat, lon)
 
     lat[:] = 0.0
-    assert not np.array_equal(grid.to_latlons()[0], lat)
+    assert not np.array_equal(grid.latlons()[0], lat)
 
     # and outliving the grid
     expected = lon.copy()
@@ -342,7 +358,7 @@ def test_grid_space_view(spec, first_last):
     assert grid.spec == spec
     assert grid.shape in ((16, 16), (12, 16))
 
-    lat, lon = grid.to_latlons()
+    lat, lon = grid.latlons()
     for (lat0, lon0), i in zip(first_last, (0, -1)):
         assert lat[i] == pytest.approx(lat0, abs=1e-6)
         assert (lon[i] - lon0 + 180.0) % 360.0 - 180.0 == pytest.approx(0.0, abs=1e-6)

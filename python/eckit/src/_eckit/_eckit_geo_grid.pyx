@@ -10,6 +10,7 @@ from cython.operator cimport dereference
 from libcpp.utility cimport pair
 from libcpp.vector cimport vector
 
+from eckit._utils import deprecated
 from eckit.geo._eckit_geo import _spec_str
 from eckit.geo._eckit_geo_figure import Figure
 from eckit.geo._eckit_geo_projection import Projection
@@ -81,17 +82,25 @@ cdef class Grid:
             return NotImplemented
         return self.spec_str == other.spec_str
 
-    def to_latlons(self):
+    def latlons(self):
         """Latitudes and longitudes of the grid points (numpy arrays)."""
         cdef pair[vector[double], vector[double]] latlons = self._grid.to_latlons()
         return _to_array(latlons.first), _to_array(latlons.second)
 
-    def to_xyz(self):
+    @deprecated("Use latlons() instead.")
+    def to_latlons(self):
+        return self.latlons()
+
+    def xyz(self):
         """Geocentric (x, y, z) of the grid points (numpy arrays)."""
         cdef vector[vector[double]] xyz = self._grid.to_xyz()
         return _to_array(xyz[0]), _to_array(xyz[1]), _to_array(xyz[2])
 
-    def to_points(self) -> dict:
+    @deprecated("Use xyz() instead.")
+    def to_xyz(self):
+        return self.xyz()
+
+    def points(self) -> dict:
         """Grid points, as a dict of coordinate name (see point_coordinates) to values
         (numpy arrays)."""
         names = self.point_coordinates
@@ -104,6 +113,10 @@ cdef class Grid:
         for k in range(w.size()):
             out[names[k]] = _to_array(w[k])
         return out
+
+    @deprecated("Use points() instead.")
+    def to_points(self) -> dict:
+        return self.points()
 
     @property
     def point_coordinates(self) -> tuple:

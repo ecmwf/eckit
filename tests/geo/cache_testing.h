@@ -5,13 +5,13 @@
 #pragma once
 
 #include <cstdint>
-#include <filesystem>
 #include <map>
 #include <memory>
 #include <string>
 #include <vector>
 
 #include "eckit/container/KDTree.h"
+#include "eckit/filesystem/FileMode.h"
 #include "eckit/filesystem/PathName.h"
 #include "eckit/geo/Area.h"
 #include "eckit/geo/Grid.h"
@@ -28,25 +28,32 @@ namespace eckit::geo::test {
 
 /// Lists the files under a root by path, with their sizes (0 for directories)
 inline std::map<std::string, std::uintmax_t> listing(const PathName& root) {
-    std::map<std::string, std::uintmax_t> files;
-    for (const auto& entry : std::filesystem::recursive_directory_iterator(root.asString())) {
-        files[entry.path().string()] = entry.is_regular_file() ? entry.file_size() : 0;
+    std::vector<PathName> files;
+    std::vector<PathName> dirs;
+    root.childrenRecursive(files, dirs);
+
+    std::map<std::string, std::uintmax_t> sizes;
+    for (const auto& file : files) {
+        sizes[file.asString()] = static_cast<std::uintmax_t>(static_cast<long long>(file.size()));
     }
-    return files;
+    for (const auto& dir : dirs) {
+        sizes[dir.asString()] = 0;
+    }
+    return sizes;
 }
 
 
 /// Makes a root and the directories under it read-only, or writable again
 inline void read_only(const PathName& root, bool yes) {
-    using std::filesystem::perms;
-    const auto p = perms::owner_read | perms::owner_exec | perms::group_read | perms::group_exec | perms::others_read |
-                   perms::others_exec | (yes ? perms::none : perms::owner_write);
+    const FileMode mode(yes ? 0555 : 0755);
+    root.chmod(mode);
 
-    std::filesystem::permissions(root.asString(), p);
-    for (const auto& entry : std::filesystem::recursive_directory_iterator(root.asString())) {
-        if (entry.is_directory()) {
-            std::filesystem::permissions(entry.path(), p);
-        }
+    std::vector<PathName> files;
+    std::vector<PathName> dirs;
+    root.childrenRecursive(files, dirs);
+
+    for (const auto& dir : dirs) {
+        dir.chmod(mode);
     }
 }
 

@@ -207,11 +207,8 @@ CASE("iteration of cell centres, as point(index)") {
     std::unique_ptr<const Grid> grid(
         make("{type: cubed_sphere, n: 5, panels: lfric, stretch: 0.5, rotation: [-170, -40]}"));
 
-    auto same = [&grid](const Point& p, size_t index) {
-        const auto& q = std::get<PointLonLat>(p);
-        const auto r  = std::get<PointLonLat>(grid->point(index));
-        return q.lon() == r.lon() && q.lat() == r.lat();
-    };
+    // not bit for bit: the floating-point model can reorder the sums differently (as Intel's default does)
+    auto same = [&grid](const Point& p, size_t index) { return points_equal(p, grid->point(index)); };
 
     // forwards (rows reused), backwards and jumping (rows recomputed)
     size_t k = 0;

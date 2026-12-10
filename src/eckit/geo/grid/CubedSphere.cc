@@ -537,7 +537,7 @@ struct CubedSphere::State final : Iterator::State {
             j_     = c.j;
         }
 
-        // as cell (the same sum, so the same point)
+        // as cell, the same sum (bit for bit, unless the floating-point model reorders it)
         return to_lonlat(normalise(lower_[c.i] + lower_[c.i + 1] + upper_[c.i + 1] + upper_[c.i]));
     }
 

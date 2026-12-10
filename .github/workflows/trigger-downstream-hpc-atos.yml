@@ -109,8 +109,12 @@ jobs:
     outputs:
       eccodes: ${{ steps.r-eccodes.outcome == 'success' && steps.r-eccodes.outputs.json || '' }}
       eccodes-ref: ${{ steps.r-eccodes.outcome == 'success' && steps.r-eccodes.outputs.own-sha || '' }}
+      fckit: ${{ steps.r-fckit.outcome == 'success' && steps.r-fckit.outputs.json || '' }}
+      fckit-ref: ${{ steps.r-fckit.outcome == 'success' && steps.r-fckit.outputs.own-sha || '' }}
       odc: ${{ steps.r-odc.outcome == 'success' && steps.r-odc.outputs.json || '' }}
       odc-ref: ${{ steps.r-odc.outcome == 'success' && steps.r-odc.outputs.own-sha || '' }}
+      atlas: ${{ steps.r-atlas.outcome == 'success' && steps.r-atlas.outputs.json || '' }}
+      atlas-ref: ${{ steps.r-atlas.outcome == 'success' && steps.r-atlas.outputs.own-sha || '' }}
       metkit: ${{ steps.r-metkit.outcome == 'success' && steps.r-metkit.outputs.json || '' }}
       metkit-ref: ${{ steps.r-metkit.outcome == 'success' && steps.r-metkit.outputs.own-sha || '' }}
       fdb: ${{ steps.r-fdb.outcome == 'success' && steps.r-fdb.outputs.json || '' }}
@@ -125,7 +129,7 @@ jobs:
         with:
           client-id: ${{ vars.CI_READER_APP_CLIENT_ID }}
           private-key: ${{ secrets.CI_READER_APP_PRIVATE_KEY }}
-          repositories: ecbuild,eccodes,eccodes-python,eckit,fdb,findlibs,gribjump,metkit,odc,stack-dependencies
+          repositories: atlas,ecbuild,eccodes,eccodes-python,eckit,fckit,fdb,findlibs,gribjump,metkit,odc,stack-dependencies
           permissions: contents:read actions:read
       - name: Pin the commits the upstream's CI resolved
         env:
@@ -171,6 +175,44 @@ jobs:
         run: 'echo "PINS=${R_PINS}" >> "$GITHUB_ENV"
 
           echo "EXPECTED=${EXPECTED} ${R_ARTIFACTS}" >> "$GITHUB_ENV"'
+      - id: pick-fckit
+        if: (needs['label-gate'].outputs.depth == 'all' || needs['label-gate'].outputs.depth >= 1)
+        uses: ecmwf/ci-infrastructure/actions/pick-ref@main
+        with:
+          repo: ecmwf/fckit
+          try-branch: ${{ needs.context.outputs.head-branch }}
+          fallback-ref: develop
+          token: ${{ steps.mint.outputs.token }}
+      - if: (needs['label-gate'].outputs.depth == 'all' || needs['label-gate'].outputs.depth >= 1)
+        uses: actions/checkout@v6
+        with:
+          repository: ecmwf/fckit
+          ref: ${{ steps.pick-fckit.outputs.ref }}
+          token: ${{ steps.mint.outputs.token }}
+          persist-credentials: false
+          path: .downstream/fckit
+          sparse-checkout: .ci
+      - name: Resolve fckit
+        id: r-fckit
+        if: (needs['label-gate'].outputs.depth == 'all' || needs['label-gate'].outputs.depth >= 1)
+        continue-on-error: true
+        uses: ecmwf/ci-infrastructure/actions/resolve-deps@main
+        with:
+          manifest: .downstream/fckit/.ci/manifest.toml
+          current-branch: ${{ steps.pick-fckit.outputs.ref }}
+          pin: ${{ env.PINS }}
+          expected-artifacts: ${{ env.EXPECTED }}
+          matrix: build-hpc
+          token: ${{ steps.mint.outputs.token }}
+          rebuild-missing: 'true'
+      - name: Carry fckit's commits to the next consumer
+        if: steps.r-fckit.outcome == 'success'
+        env:
+          R_PINS: ${{ steps.r-fckit.outputs.pins }}
+          R_ARTIFACTS: ${{ steps.r-fckit.outputs.artifacts }}
+        run: 'echo "PINS=${R_PINS}" >> "$GITHUB_ENV"
+
+          echo "EXPECTED=${EXPECTED} ${R_ARTIFACTS}" >> "$GITHUB_ENV"'
       - id: pick-odc
         if: (needs['label-gate'].outputs.depth == 'all' || needs['label-gate'].outputs.depth >= 1)
         uses: ecmwf/ci-infrastructure/actions/pick-ref@main
@@ -206,6 +248,44 @@ jobs:
         env:
           R_PINS: ${{ steps.r-odc.outputs.pins }}
           R_ARTIFACTS: ${{ steps.r-odc.outputs.artifacts }}
+        run: 'echo "PINS=${R_PINS}" >> "$GITHUB_ENV"
+
+          echo "EXPECTED=${EXPECTED} ${R_ARTIFACTS}" >> "$GITHUB_ENV"'
+      - id: pick-atlas
+        if: (needs['label-gate'].outputs.depth == 'all' || needs['label-gate'].outputs.depth >= 2)
+        uses: ecmwf/ci-infrastructure/actions/pick-ref@main
+        with:
+          repo: ecmwf/atlas
+          try-branch: ${{ needs.context.outputs.head-branch }}
+          fallback-ref: develop
+          token: ${{ steps.mint.outputs.token }}
+      - if: (needs['label-gate'].outputs.depth == 'all' || needs['label-gate'].outputs.depth >= 2)
+        uses: actions/checkout@v6
+        with:
+          repository: ecmwf/atlas
+          ref: ${{ steps.pick-atlas.outputs.ref }}
+          token: ${{ steps.mint.outputs.token }}
+          persist-credentials: false
+          path: .downstream/atlas
+          sparse-checkout: .ci
+      - name: Resolve atlas
+        id: r-atlas
+        if: (needs['label-gate'].outputs.depth == 'all' || needs['label-gate'].outputs.depth >= 2)
+        continue-on-error: true
+        uses: ecmwf/ci-infrastructure/actions/resolve-deps@main
+        with:
+          manifest: .downstream/atlas/.ci/manifest.toml
+          current-branch: ${{ steps.pick-atlas.outputs.ref }}
+          pin: ${{ env.PINS }}
+          expected-artifacts: ${{ env.EXPECTED }}
+          matrix: build-hpc
+          token: ${{ steps.mint.outputs.token }}
+          rebuild-missing: 'true'
+      - name: Carry atlas's commits to the next consumer
+        if: steps.r-atlas.outcome == 'success'
+        env:
+          R_PINS: ${{ steps.r-atlas.outputs.pins }}
+          R_ARTIFACTS: ${{ steps.r-atlas.outputs.artifacts }}
         run: 'echo "PINS=${R_PINS}" >> "$GITHUB_ENV"
 
           echo "EXPECTED=${EXPECTED} ${R_ARTIFACTS}" >> "$GITHUB_ENV"'
@@ -328,11 +408,13 @@ jobs:
       - id: plans
         env:
           PLANS_0: ${{ steps.r-eccodes.outputs.dispatch-plans || '[]' }}
-          PLANS_1: ${{ steps.r-odc.outputs.dispatch-plans || '[]' }}
-          PLANS_2: ${{ steps.r-metkit.outputs.dispatch-plans || '[]' }}
-          PLANS_3: ${{ steps.r-fdb.outputs.dispatch-plans || '[]' }}
-          PLANS_4: ${{ steps.r-gribjump.outputs.dispatch-plans || '[]' }}
-        run: 'plans=$(printf ''%s\n'' "${PLANS_0}" "${PLANS_1}" "${PLANS_2}" "${PLANS_3}" "${PLANS_4}" | jq -cs ''add // []'')
+          PLANS_1: ${{ steps.r-fckit.outputs.dispatch-plans || '[]' }}
+          PLANS_2: ${{ steps.r-odc.outputs.dispatch-plans || '[]' }}
+          PLANS_3: ${{ steps.r-atlas.outputs.dispatch-plans || '[]' }}
+          PLANS_4: ${{ steps.r-metkit.outputs.dispatch-plans || '[]' }}
+          PLANS_5: ${{ steps.r-fdb.outputs.dispatch-plans || '[]' }}
+          PLANS_6: ${{ steps.r-gribjump.outputs.dispatch-plans || '[]' }}
+        run: 'plans=$(printf ''%s\n'' "${PLANS_0}" "${PLANS_1}" "${PLANS_2}" "${PLANS_3}" "${PLANS_4}" "${PLANS_5}" "${PLANS_6}" | jq -cs ''add // []'')
 
           echo "dispatch-plans=${plans}" >> "$GITHUB_OUTPUT"'
 
@@ -344,7 +426,7 @@ jobs:
         uses: ecmwf/ci-infrastructure/actions/dispatch-producers@main
         with:
           dispatch-plans: ${{ needs.resolve.outputs.dispatch-plans }}
-          repositories: ecbuild,eccodes,eccodes-python,eckit,fdb,findlibs,gribjump,metkit,odc,stack-dependencies
+          repositories: atlas,ecbuild,eccodes,eccodes-python,eckit,fckit,fdb,findlibs,gribjump,metkit,odc,stack-dependencies
           client-id: ${{ vars.CI_DISPATCHER_APP_CLIENT_ID }}
           app-private-key: ${{ secrets.CI_DISPATCHER_APP_PRIVATE_KEY }}
     if: ${{ needs['label-gate'].outputs.run == 'true' }}
@@ -385,6 +467,25 @@ jobs:
             -f description="${{ needs.context.outputs.ci-summary }}; downstream HPC not run"
     needs: [ci-approval, context, label-gate]
 
+  atlas:
+    name: atlas
+    needs: [ci-approval, context, label-gate, validate, resolve, rebuild-producers, fckit]
+    if: ${{ (!cancelled() && !failure() && needs['validate'].result == 'success' && needs['resolve'].result == 'success' && needs['fckit'].result == 'success') && needs['label-gate'].outputs.run == 'true' && (needs['label-gate'].outputs.depth == 'all' || needs['label-gate'].outputs.depth >= 2) && !contains(needs['label-gate'].outputs.quarantined, ',atlas,') }}
+    uses: ecmwf/atlas/.github/workflows/cross-repo-trigger-hpc-atos.yml@develop
+    permissions:
+      actions: read
+      contents: read
+    with:
+      from-repo: ${{ github.repository }}
+      from-sha: ${{ needs.context.outputs.head-sha }}
+      from-jobs: '["eckit/build-hpc"]'
+      branch: ${{ needs.context.outputs.head-branch }}
+      fallback-ref: develop
+      pin: ${{ needs.resolve.outputs.pins }}
+      resolved: ${{ needs.resolve.outputs.atlas }}
+      resolved-ref: ${{ needs.resolve.outputs.atlas-ref }}
+    secrets: inherit
+
   eccodes:
     name: eccodes
     needs: [ci-approval, context, label-gate, validate, resolve, rebuild-producers]
@@ -402,6 +503,25 @@ jobs:
       pin: ${{ needs.resolve.outputs.pins }}
       resolved: ${{ needs.resolve.outputs.eccodes }}
       resolved-ref: ${{ needs.resolve.outputs.eccodes-ref }}
+    secrets: inherit
+
+  fckit:
+    name: fckit
+    needs: [ci-approval, context, label-gate, validate, resolve, rebuild-producers]
+    if: ${{ (!cancelled() && !failure() && needs['validate'].result == 'success' && needs['resolve'].result == 'success') && needs['label-gate'].outputs.run == 'true' && (needs['label-gate'].outputs.depth == 'all' || needs['label-gate'].outputs.depth >= 1) && !contains(needs['label-gate'].outputs.quarantined, ',fckit,') }}
+    uses: ecmwf/fckit/.github/workflows/cross-repo-trigger-hpc-atos.yml@develop
+    permissions:
+      actions: read
+      contents: read
+    with:
+      from-repo: ${{ github.repository }}
+      from-sha: ${{ needs.context.outputs.head-sha }}
+      from-jobs: '["eckit/build-hpc"]'
+      branch: ${{ needs.context.outputs.head-branch }}
+      fallback-ref: develop
+      pin: ${{ needs.resolve.outputs.pins }}
+      resolved: ${{ needs.resolve.outputs.fckit }}
+      resolved-ref: ${{ needs.resolve.outputs.fckit-ref }}
     secrets: inherit
 
   fdb:
@@ -489,7 +609,18 @@ jobs:
     secrets: inherit
 
   report-result:
-    needs: [ci-approval, context, label-gate, validate, eccodes, fdb, gribjump, metkit, odc]
+    needs:
+      - ci-approval
+      - context
+      - label-gate
+      - validate
+      - atlas
+      - eccodes
+      - fckit
+      - fdb
+      - gribjump
+      - metkit
+      - odc
     if: ${{ (always() && needs.context.outputs.ci-conclusion == 'success') && needs['label-gate'].outputs.run == 'true' }}
     runs-on: ubuntu-latest
     permissions:
@@ -500,7 +631,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           state=success
-          for r in ${{ needs.validate.result }} ${{ needs.eccodes.result }} ${{ needs.fdb.result }} ${{ needs.gribjump.result }} ${{ needs.metkit.result }} ${{ needs.odc.result }}; do
+          for r in ${{ needs.validate.result }} ${{ needs.atlas.result }} ${{ needs.eccodes.result }} ${{ needs.fckit.result }} ${{ needs.fdb.result }} ${{ needs.gribjump.result }} ${{ needs.metkit.result }} ${{ needs.odc.result }}; do
             if [ "$r" = failure ] || [ "$r" = cancelled ]; then
               state=failure
             fi

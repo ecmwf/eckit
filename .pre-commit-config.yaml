@@ -30,7 +30,7 @@ repos:
         exclude: 'src/_eckit/_.*\.(h|cpp)'
 
   - repo: https://github.com/ecmwf/ci-infrastructure
-    rev: cadceddbfe54a0af663855d5d7b157f164a4882f
+    rev: 9b572b66c40919bbfff9dc131d2a277c5a324bae
     hooks:
       - id: check-ci-approval
       - id: check-ci-result

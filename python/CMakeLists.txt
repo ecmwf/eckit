@@ -11,9 +11,9 @@ execute_process(
     ERROR_STRIP_TRAILING_WHITESPACE
 )
 if(NOT _cython_result EQUAL 0)
-    ecbuild_critical("Feature PYTHON requires Cython for ${Python3_EXECUTABLE}: ${_cython_version}")
+    message(FATAL_ERROR "Feature PYTHON requires Cython for ${Python3_EXECUTABLE}: ${_cython_version}")
 endif()
-ecbuild_info("Found ${_cython_version} for ${Python3_EXECUTABLE}")
+message(STATUS "Found ${_cython_version} for ${Python3_EXECUTABLE}")
 
 # Install destination: prefix-relative site-packages
 execute_process(

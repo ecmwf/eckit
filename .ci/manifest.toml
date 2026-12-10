@@ -299,3 +299,15 @@ ref = "develop"
 [[trigger-downstream]]
 repo = "ecmwf/odc"
 ref = "develop"
+
+[[trigger-downstream]]
+repo = "ecmwf/ecflow-light"
+ref = "develop"
+
+[[trigger-downstream]]
+repo = "ecmwf/infero"
+ref = "develop"
+
+[[trigger-downstream]]
+repo = "ecmwf/plume"
+ref = "develop"

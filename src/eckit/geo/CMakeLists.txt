@@ -21,6 +21,8 @@ list(APPEND eckit_geo_srcs
     Point.h
     PointLonLat.cc
     PointLonLat.h
+    PointLonLatH.cc
+    PointLonLatH.h
     PointLonLatR.cc
     PointLonLatR.h
     PointXY.cc
@@ -72,6 +74,8 @@ list(APPEND eckit_geo_srcs
     figure/Sun.h
     figure/UnitSphere.cc
     figure/UnitSphere.h
+    grid/CubedSphere.cc
+    grid/CubedSphere.h
     grid/ORCA.cc
     grid/ORCA.h
     grid/Reduced.cc
@@ -82,22 +86,30 @@ list(APPEND eckit_geo_srcs
     grid/SphericalHarmonics.h
     grid/Unstructured.cc
     grid/Unstructured.h
+    grid/cubedsphere/LFRic.cc
+    grid/cubedsphere/LFRic.h
     grid/reduced/HEALPix.cc
     grid/reduced/HEALPix.h
     grid/reduced/ReducedGaussian.cc
     grid/reduced/ReducedGaussian.h
     grid/reduced/ReducedLonLat.cc
     grid/reduced/ReducedLonLat.h
+    grid/regular/IrregularLL.cc
+    grid/regular/IrregularLL.h
     grid/regular/RegularGaussian.cc
     grid/regular/RegularGaussian.h
     grid/regular/RegularLL.cc
     grid/regular/RegularLL.h
     grid/regular/RegularXY.cc
     grid/regular/RegularXY.h
+    grid/regular/SpaceView.cc
+    grid/regular/SpaceView.h
     grid/unstructured/FESOM.cc
     grid/unstructured/FESOM.h
     grid/unstructured/ICON.cc
     grid/unstructured/ICON.h
+    grid/unstructured/UnstructuredLLH.cc
+    grid/unstructured/UnstructuredLLH.h
     order/HEALPix.cc
     order/HEALPix.h
     order/ReducedScan.cc
@@ -122,6 +134,8 @@ list(APPEND eckit_geo_srcs
     projection/LambertConformalConic.h
     projection/LonLatToXYZ.cc
     projection/LonLatToXYZ.h
+    projection/LonLatHToXYZ.cc
+    projection/LonLatHToXYZ.h
     projection/Mercator.cc
     projection/Mercator.h
     projection/PolarStereographic.cc
@@ -134,8 +148,14 @@ list(APPEND eckit_geo_srcs
     projection/SpaceView.h
     projection/Stretch.cc
     projection/Stretch.h
+    projection/ToFromXYZ.cc
+    projection/ToFromXYZ.h
+    projection/TransverseMercator.cc
+    projection/TransverseMercator.h
     range/GaussianLatitude.cc
     range/GaussianLatitude.h
+    range/Irregular.cc
+    range/Irregular.h
     range/Regular.cc
     range/Regular.h
     range/RegularXY.cc
@@ -154,7 +174,7 @@ list(APPEND eckit_geo_srcs
     share/Projection.h
     util.cc
     util.h
-    util/arange.cc
+    util/equiangular_tangents.cc
     util/gaussian_quadrature.cc
     util/hash_vector.cc
     util/linspace.cc
@@ -172,6 +192,11 @@ set(eckit_geo_include_dirs
 
 set(eckit_geo_libs eckit_cache eckit_codec eckit_maths eckit_spec)
 set(eckit_geo_private_libs)
+
+if(eckit_HAVE_OMP)
+    list(APPEND eckit_geo_private_libs OpenMP::OpenMP_CXX)
+endif()
+
 set(eckit_GEO_SHARE_AREA "~eckit/share/eckit/geo/area.yaml")
 set(eckit_GEO_SHARE_GRID
     "~eckit/share/eckit/geo/grid.yaml"

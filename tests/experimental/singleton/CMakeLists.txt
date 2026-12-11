@@ -3,17 +3,17 @@
 
 ecbuild_append_to_rpath( "./" )
 
-ecbuild_add_library( TARGET      eckit_test_experimental_singleton_factory  TYPE SHARED
+ecbuild_add_library( TARGET      eckit_test_experimental_singleton_factory  TYPE ${ECKIT_LIBRARY_TYPE}
                      NOINSTALL
                      SOURCES     TestFactory.cc TestFactory.h
                      PUBLIC_LIBS eckit )
 
-ecbuild_add_library( TARGET      eckit_test_experimental_singleton_builder1  TYPE SHARED
+ecbuild_add_library( TARGET      eckit_test_experimental_singleton_builder1  TYPE ${ECKIT_LIBRARY_TYPE}
                      NOINSTALL
                      SOURCES     TestBuilder1.cc
                      PUBLIC_LIBS eckit_test_experimental_singleton_factory )
 
-ecbuild_add_library( TARGET      eckit_test_experimental_singleton_builder2  TYPE SHARED
+ecbuild_add_library( TARGET      eckit_test_experimental_singleton_builder2  TYPE ${ECKIT_LIBRARY_TYPE}
                      NOINSTALL
                      SOURCES     TestBuilder2.cc
                      PUBLIC_LIBS eckit_test_experimental_singleton_factory )

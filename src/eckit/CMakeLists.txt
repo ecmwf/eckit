@@ -956,7 +956,7 @@ list( APPEND eckit_persistent
 
 ecbuild_add_library(
           TARGET eckit
-          TYPE SHARED
+          TYPE ${ECKIT_LIBRARY_TYPE}
           INSTALL_HEADERS LISTED
           HEADER_DESTINATION ${INSTALL_INCLUDE_DIR}/eckit
 

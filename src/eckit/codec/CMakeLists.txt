@@ -10,6 +10,7 @@ install(
 
 ecbuild_add_library(
     TARGET eckit_codec
+    TYPE   ${ECKIT_LIBRARY_TYPE}
 
     INSTALL_HEADERS    ALL
     HEADER_DESTINATION ${INSTALL_INCLUDE_DIR}/eckit/codec

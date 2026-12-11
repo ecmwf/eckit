@@ -12,10 +12,9 @@
 #include "eckit/geo/Grid.h"
 #include "eckit/geo/Point.h"
 #include "eckit/geo/Projection.h"
-#include "eckit/geo/Range.h"
 #include "eckit/geo/area/BoundingBox.h"
 #include "eckit/geo/grid/regular/RegularLL.h"
-#include "eckit/geo/order/RegularScan.h"
+#include "eckit/geo/order/Scan.h"
 #include "eckit/geo/projection/Rotation.h"
 #include "eckit/spec/Custom.h"
 #include "eckit/testing/Test.h"
@@ -25,33 +24,6 @@ namespace eckit::geo::test {
 
 
 using grid::regular::RegularLL;
-
-
-CASE("RegularLL::Increments: periodic, shifted") {
-    using Increments = grid::regular::RegularLL::Increments;
-
-    // longitudes around the globe, of an increment dividing it exactly
-    EXPECT(Increments(1., 1.).periodic());
-    EXPECT(Increments(0.25, 0.25).periodic());
-    EXPECT(Increments(45. / 128., 30. / 128.).periodic());
-    EXPECT(Increments(1. / 120., 1. / 120.).periodic());  // as a double (0.008333...)
-    EXPECT_NOT(Increments(0.7, 0.7).periodic());
-    EXPECT_NOT(Increments(0., 1.).periodic());
-
-    // points off the multiples of the increments, of each increment (zero not shifting)
-    const Increments inc(1., 0.5);
-    EXPECT_NOT(inc.shifted(PointLonLat{2., -1.5}));
-    EXPECT(inc.shifted(PointLonLat{0.5, 0.}));
-    EXPECT(inc.shifted(PointLonLat{0., 0.25}));
-    EXPECT(inc.lon_shifted(0.5) && !inc.lat_shifted(0.5));
-
-    const Increments half(45. / 128., 30. / 128.);  // MIR-351
-    EXPECT(half.shifted(PointLonLat{45. / 256., 0.}));
-    EXPECT(half.shifted(PointLonLat{0., 15. / 128.}));
-    EXPECT_NOT(half.shifted(PointLonLat{45. / 128., -30. / 128.}));
-
-    EXPECT_NOT(Increments(0., 0.).shifted(PointLonLat{0.5, 0.5}));
-}
 
 
 CASE("rotated: spec equivalences") {
@@ -120,11 +92,9 @@ CASE("rotated") {
     }
 
 
-    SECTION("x and y (rotated frame)") {
-        const auto& x = grid->x().values();
-        const auto& y = grid->y().values();
-        EXPECT(points_equal(PointLonLat{x.front(), y.front()}, PointLonLat{-10., 10.}));
-        EXPECT(points_equal(PointLonLat{x.back(), y.back()}, PointLonLat{10., -10.}));
+    SECTION("first and last points (rotated frame)") {
+        EXPECT(points_equal(grid->first_point(), PointLonLat{-10., 10.}));
+        EXPECT(points_equal(grid->last_point(), PointLonLat{10., -10.}));
     }
 
 
@@ -182,34 +152,6 @@ CASE("rotated") {
         auto points = grid->to_points();
         for (size_t i = 0; i < points_ref.size(); ++i) {
             EXPECT(points_equal(points[i], points_ref[i], EPS));
-        }
-    }
-
-
-    SECTION("global, and the area and rotation of other longitudes (as normalised on encoding)") {
-        auto grd = [](const std::string& str) {
-            return std::unique_ptr<const Grid>(GridFactory::make_from_string(str));
-        };
-
-        auto global = grd("{grid: [10, 10], rotation: [-43, 10]}");
-        EXPECT(global->spec_str() == R"({"grid":[10,10],"projection":{"south_pole":[10,-43],"type":"rotation"}})");
-        EXPECT(global->x().size() == 36);
-        EXPECT(global->y().size() == 19);
-
-        // the same points, whichever the longitudes of the area (the rotated frame's) and of the south pole are
-        auto a = grd("{area: [10, -10, -10, 10], grid: [1, 1], rotation: [-43, 10]}");
-        EXPECT(a->size() == 21 * 21);
-
-        const auto pa = a->to_points();
-        const std::vector<std::string> specs{"{area: [10, 350, -10, 370], grid: [1, 1], rotation: [-43, 10]}",
-                                             "{area: [10, -10, -10, 10], grid: [1, 1], rotation: [-43, 370]}",
-                                             "{area: [10, 350, -10, 370], grid: [1, 1], rotation: [-43, -350]}"};
-        for (const auto& spec : specs) {
-            const auto pb = grd(spec)->to_points();
-            EXPECT(pb.size() == pa.size());
-            for (size_t i = 0; i < pa.size(); ++i) {
-                EXPECT(points_equal(std::get<PointLonLat>(pa[i]), std::get<PointLonLat>(pb[i])));
-            }
         }
     }
 }
@@ -522,7 +464,7 @@ CASE("scan modes") {
 
     SECTION("i+j+") {
         // i increasing (west to east), j increasing (South to North)
-        RegularLL grid({90., 90.}, {}, {}, order::RegularScan{"i+j+"});
+        RegularLL grid({90., 90.}, {}, {}, order::Scan{"i+j+"});
 
         EXPECT(grid.order() == "i+j+");
         EXPECT(grid.size() == 4 * 3);
@@ -543,7 +485,7 @@ CASE("scan modes") {
     }
 
     SECTION("j+i+") {
-        RegularLL grid({1., 1.}, {1, 0, 0, 2}, {}, order::RegularScan{"j+i+"});
+        RegularLL grid({1., 1.}, {1, 0, 0, 2}, {}, order::Scan{"j+i+"});
 
         EXPECT(grid.order() == "j+i+");
         EXPECT(grid.size() == 2 * 3);
@@ -695,18 +637,17 @@ CASE("arakawa c-grids") {
 CASE("scanning orders: same points and bounding box") {
     const std::vector<std::string> orders{"i+j+", "i-j-", "i-j+", "j-i+", "j+i+", "j-i-", "j+i-"};
 
-    const std::vector<std::string> specs{
-        "grid: [90, 90]",
-        "grid: [10, 10]",
-        "grid: [7, 7]",
-        "grid: [10, 10], reference: [5, 5]",
-        "grid: [10, 10], area: [60, -10, 30, 40]",
-        "grid: [10, 10], area: [60, 350, 30, 400]",
-        "grid: [10, 10], area: [60, -10, 30, 40], reference: [5, 5]",
-        "grid: [3, 3], area: [10, -7, -10, 7]",
-        "grid: [2, 2], area: [2, -4, -2, 4], rotation: [-40, 20]",
-    };
-    for (const std::string& spec : specs) {
+    for (const std::string spec : {
+             "grid: [90, 90]",
+             "grid: [10, 10]",
+             "grid: [7, 7]",
+             "grid: [10, 10], reference: [5, 5]",
+             "grid: [10, 10], area: [60, -10, 30, 40]",
+             "grid: [10, 10], area: [60, 350, 30, 400]",
+             "grid: [10, 10], area: [60, -10, 30, 40], reference: [5, 5]",
+             "grid: [3, 3], area: [10, -7, -10, 7]",
+             "grid: [2, 2], area: [2, -4, -2, 4], rotation: [-40, 20]",
+         }) {
         const std::unique_ptr<const Grid> canonical(GridFactory::make_from_string("{" + spec + "}"));
         const auto canonical_points = canonical->to_points();
 
@@ -817,8 +758,7 @@ CASE("alternating rows (or columns)") {
 
 
 CASE("single point, row or column") {
-    // the points as given, of the increment given (even in the direction of a single point), a single row or column its
-    // own reference (so its spec gives the same, e.g. at 89.7 not on the multiples of 1)
+    // the points as given, without increment in the direction of a single point
     struct test_t {
         std::string spec;
         std::vector<size_t> shape;
@@ -830,17 +770,17 @@ CASE("single point, row or column") {
     for (const auto& test : std::vector<test_t>{
              {"{grid: [0.5, 0.5], area: [45, 10, 45, 10]}",
               {1, 1},
-              R"({"area":[45,10,45,10],"grid":[0.5,0.5]})",
+              R"({"area":[45,10,45,10],"grid":[0,0]})",
               {10., 45.},
               {10., 45.}},
              {"{grid: [0.5, 0.5], area: [45, 10, 45, 11]}",
               {1, 3},
-              R"({"area":[45,10,45,11],"grid":[0.5,0.5]})",
+              R"({"area":[45,10,45,11],"grid":[0.5,0]})",
               {10., 45.},
               {11., 45.}},
              {"{grid: [0.5, 0.5], area: [46, 10, 45, 10]}",
               {3, 1},
-              R"({"area":[46,10,45,10],"grid":[0.5,0.5]})",
+              R"({"area":[46,10,45,10],"grid":[0,0.5]})",
               {10., 46.},
               {10., 45.}},
              {"{grid: [0, 0], area: [45, 10, 45, 10]}",
@@ -848,11 +788,6 @@ CASE("single point, row or column") {
               R"({"area":[45,10,45,10],"grid":[0,0]})",
               {10., 45.},
               {10., 45.}},
-             {"{grid: [1, 1], area: [89.7, 10.2, 89.7, 11.2]}",
-              {1, 2},
-              R"({"area":[90,10.2,89.7,11.2],"grid":[1,1],"reference":[0.2,0.7]})",
-              {10.2, 89.7},
-              {11.2, 89.7}},
          }) {
         std::unique_ptr<const Grid> grid(GridFactory::make_from_string(test.spec));
 
@@ -879,7 +814,7 @@ CASE("single point, row or column") {
 
         EXPECT(grid->size() == 1);
         EXPECT(grid->spec_str() ==
-               R"({"area":[1,2,1,2],"grid":[0.5,0.5],"projection":{"south_pole":[10,-40],"type":"rotation"}})");
+               R"({"area":[1,2,1,2],"grid":[0,0],"projection":{"south_pole":[10,-40],"type":"rotation"}})");
 
         const projection::Rotation rotation(PointLonLat{10., -40.});
         const auto p = std::get<PointLonLat>(grid->to_points().front());
@@ -927,56 +862,6 @@ CASE("RegularLL: rotated, projection as PROJ") {
     }
 }
 
-
-CASE("first and last points") {
-    const std::vector<std::string> specs{"{grid: [5, 5]}", "{grid: [5, 5], rotation: [-40, -20]}",
-                                         "{grid: [5, 5], order: i+-j-}", "{grid: [5, 5], order: j-i+}"};
-    for (const std::string& spec : specs) {
-        std::unique_ptr<const Grid> grid(GridFactory::make_from_string(spec));
-
-        EXPECT(points_equal(grid->first_point(), grid->point(0)));
-        EXPECT(points_equal(grid->first_point(), *grid->begin()));
-        EXPECT(points_equal(grid->last_point(), grid->point(grid->size() - 1)));
-        EXPECT(points_equal(grid->last_point(), grid->to_points().back()));
-    }
-}
-
-
-CASE("spec round trip, near the poles") {
-    // a pole is included if a value, or within an increment (not if at an increment, where a value would be)
-    const std::vector<std::string> specs{
-        "{grid: [1, 1], area: [89, 0, 0, 10]}",
-        "{grid: [1, 1], area: [0, 0, -89, 10]}",
-        "{grid: [1, 1], area: [90, 0, 0, 10]}",
-        "{grid: [0.5, 0.5], area: [89.5, 0, -89.5, 10]}",
-    };
-    for (const std::string& spec : specs) {
-        std::unique_ptr<const Grid> grid(GridFactory::make_from_string(spec));
-        std::unique_ptr<const Grid> same(GridFactory::make_from_string(grid->spec_str()));
-
-        EXPECT(*same == *grid);
-        EXPECT(same->spec_str() == grid->spec_str());
-        EXPECT(same->size() == grid->size());
-        EXPECT(points_equal(same->first_point(), grid->first_point()));
-        EXPECT(points_equal(same->last_point(), grid->last_point()));
-    }
-
-    std::unique_ptr<const Grid> grid(GridFactory::make_from_string("{grid: [1, 1], area: [89, 0, 0, 10]}"));
-    EXPECT(grid->boundingBox().north() == 89.);
-    EXPECT(grid->spec_str() == R"({"area":[89,0,0,10],"grid":[1,1]})");
-}
-
-
-CASE("no points (in the area)") {
-    // of a reference not of the area (by default, its south-west corner, so of a point)
-    const std::vector<std::string> specs{
-        "{grid: [1, 1], area: [10.8, 0, 10.2, 10], reference: [0, 0]}",
-        "{grid: [1, 1], area: [10, 0.2, 0, 0.8], reference: [0, 0]}",
-    };
-    for (const std::string& spec : specs) {
-        EXPECT_THROWS_AS(std::unique_ptr<const Grid>(GridFactory::make_from_string(spec)), exception::GridError);
-    }
-}
 
 }  // namespace eckit::geo::test
 

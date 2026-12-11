@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 
-#include <sstream>
 #include <string>
 #include <utility>
 #include <variant>
@@ -47,28 +46,23 @@ CASE("point_coordinates") {
     EXPECT((point_coordinates<PointXYZ>() == names{"x", "y", "z"}));
     EXPECT((point_coordinates<PointLonLat>() == names{"longitude", "latitude"}));
     EXPECT((point_coordinates<PointLonLatR>() == names{"longitude_r", "latitude_r"}));
-    EXPECT((point_coordinates<PointLonLatH>() == names{"longitude", "latitude", "height"}));
 
     // one name per coordinate
     EXPECT(point_coordinates<PointXY>().size() == PointXY::DIMS);
     EXPECT(point_coordinates<PointXYZ>().size() == PointXYZ::DIMS);
     EXPECT(point_coordinates<PointLonLat>().size() == PointLonLat::DIMS);
     EXPECT(point_coordinates<PointLonLatR>().size() == PointLonLatR::DIMS);
-    EXPECT(point_coordinates<PointLonLatH>().size() == PointLonLatH::DIMS);
 
     // as the point type, the same names
     EXPECT(&point_coordinates(Point{PointXY{1., 2.}}) == &point_coordinates<PointXY>());
     EXPECT(&point_coordinates(Point{PointXYZ{1., 2., 3.}}) == &point_coordinates<PointXYZ>());
     EXPECT(&point_coordinates(Point{PointLonLat{4., 5.}}) == &point_coordinates<PointLonLat>());
     EXPECT(&point_coordinates(Point{PointLonLatR{4., 5.}}) == &point_coordinates<PointLonLatR>());
-    EXPECT(&point_coordinates(Point{PointLonLatH{4., 5., 6.}}) == &point_coordinates<PointLonLatH>());
 
     EXPECT_THROWS_AS(point_coordinates(Point{}), BadValue);
 
     // by the Point alternative index (not the empty point)
-    const std::vector<Point> points{Point{PointXY{}}, Point{PointXYZ{}}, Point{PointLonLat{}}, Point{PointLonLatR{}},
-                                    Point{PointLonLatH{}}};
-    for (const auto& p : points) {
+    for (const Point& p : {Point{PointXY{}}, Point{PointXYZ{}}, Point{PointLonLat{}}, Point{PointLonLatR{}}}) {
         EXPECT(&point_coordinates(p.index()) == &point_coordinates(p));
     }
 
@@ -76,19 +70,6 @@ CASE("point_coordinates") {
     EXPECT_THROWS_AS(point_coordinates(std::variant_size_v<Point>), BadValue);
 }
 
-
-CASE("empty points") {
-    const Point empty;
-    EXPECT(std::holds_alternative<std::monostate>(empty));
-
-    EXPECT(points_equal(empty, Point{}));
-    EXPECT(points_equal(empty, Point{}, 1.));
-    EXPECT_THROWS_AS(points_equal(empty, Point{PointXY{1., 2.}}), AssertionFailed);
-
-    std::ostringstream out;
-    out << empty;
-    EXPECT(out.str() == "{}");
-}
 
 }  // namespace eckit::geo::test
 

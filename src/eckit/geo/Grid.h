@@ -6,7 +6,6 @@
 
 #include <cstddef>
 #include <iosfwd>
-#include <iterator>
 #include <memory>
 #include <string>
 #include <utility>
@@ -15,6 +14,7 @@
 #include "eckit/geo/Area.h"
 #include "eckit/geo/Exceptions.h"
 #include "eckit/geo/Figure.h"
+#include "eckit/geo/Iterator.h"
 #include "eckit/geo/Point.h"
 #include "eckit/geo/Projection.h"
 #include "eckit/geo/area/BoundingBox.h"
@@ -52,61 +52,43 @@ public:
     using Spec      = spec::Spec;
     using ARG1      = const Spec&;
 
-    /// Position in a grid, by index (the end is the grid size)
-    class Iterator final {
-    public:
+    struct Iterator final : std::unique_ptr<geo::Iterator> {
+        explicit Iterator(geo::Iterator* it) : unique_ptr(it) { ASSERT(unique_ptr::operator bool()); }
 
-        /// What a grid remembers between points, besides the index (e.g. the current row)
-        struct State {
-            virtual ~State()                             = default;
-            virtual Point point(size_t index)            = 0;
-            virtual std::unique_ptr<State> clone() const = 0;
-        };
-
-        using iterator_category = std::input_iterator_tag;
-        using difference_type   = std::ptrdiff_t;
-        using value_type        = Point;
-        using pointer           = void;
-        using reference         = value_type;
-
-        explicit Iterator(const Grid&, bool end = false);
-
-        Iterator(const Iterator&);
+        Iterator(const Iterator& other) : unique_ptr(other->clone()) {}
         Iterator(Iterator&&) noexcept = default;
 
-        ~Iterator() = default;
+        Iterator& operator=(const Iterator& other) {
+            if (this != &other) {
+                reset(other->clone());
+            }
+            return *this;
+        }
 
-        Iterator& operator=(const Iterator&);
         Iterator& operator=(Iterator&&) noexcept = default;
 
-        bool operator==(const Iterator& other) const { return grid_ == other.grid_ && index_ == other.index_; }
-        bool operator!=(const Iterator& other) const { return !operator==(other); }
+        using iterator_category = element_type::iterator_category;
+        using difference_type   = element_type::difference_type;
+        using value_type        = element_type::value_type;
+        using pointer           = element_type::pointer;
+        using reference         = element_type::reference;
 
-        Iterator& operator+=(difference_type);
-        Iterator& operator-=(difference_type d) { return operator+=(-d); }
+        bool operator==(const Iterator& other) const { return get()->operator==(*(other.get())); }
+        bool operator!=(const Iterator& other) const { return get()->operator!=(*(other.get())); }
 
-        Iterator& operator++() { return operator+=(1); }
-        Iterator& operator--() { return operator+=(-1); }
+        bool operator++() { return get()->operator++(); }
+        bool operator+=(difference_type d) { return get()->operator+=(d); }
 
-        Iterator operator++(int);
-        Iterator operator--(int);
+        bool operator--() { return get()->operator--(); }
+        bool operator-=(difference_type d) { return get()->operator-=(d); }
 
-        explicit operator bool() const { return index_ < size_; }
-        reference operator*() const;
+        explicit operator bool() const { return get()->operator bool(); }
+        Point operator*() const { return get()->operator*(); }
 
-        size_t index() const { return index_; }
-
-        [[deprecated("Grid::Iterator is a value (use '.')")]] const Iterator* operator->() const;
-
-    private:
-
-        const Grid* grid_;
-        size_t index_;
-        size_t size_;
-        mutable std::unique_ptr<State> state_;
+        size_t index() const { return get()->index(); }
     };
 
-    using iterator [[deprecated("use Grid::Iterator")]] = Iterator;
+    using iterator = Iterator;
 
     // -- Constructors
 
@@ -124,14 +106,11 @@ public:
 
     // -- Methods
 
-    Iterator begin() const { return cbegin(); }
-    Iterator end() const { return cend(); }
+    iterator begin() const { return cbegin(); }
+    iterator end() const { return cend(); }
 
-    Iterator cbegin() const { return Iterator{*this}; }
-    Iterator cend() const { return Iterator{*this, true}; }
-
-    /// Point by index, in the grid order; iterating is faster over many points
-    [[nodiscard]] virtual Point point(size_t index) const = 0;
+    virtual iterator cbegin() const = 0;
+    virtual iterator cend() const   = 0;
 
     [[nodiscard]] const Spec& spec() const { return custom_spec(); }
     [[nodiscard]] std::string spec_str() const { return spec().str(); }
@@ -153,14 +132,14 @@ public:
     uid_type uid() const;
     [[nodiscard]] virtual uid_type calculate_uid() const;
 
-    [[nodiscard]] Point first_point() const;
-    [[nodiscard]] Point last_point() const;
+    [[nodiscard]] virtual Point first_point() const;
+    [[nodiscard]] virtual Point last_point() const;
     [[nodiscard]] virtual std::vector<Point> to_points() const;
 
     /// Coordinate names of the grid, eg. ("x", "y") or ("longitude", "latitude") (see point_coordinates)
     const std::vector<std::string>& point_coordinates() const;
 
-    /// Coordinates (one vector per coordinate), on their figure, as geodetic (lat, lon)
+    /// Coordinates (one vector per coordinate), on their figure, as geodetic (lon, lat)
     [[nodiscard]] virtual std::pair<std::vector<double>, std::vector<double>> to_latlons() const;
 
     /// Coordinates (one vector per coordinate), on their figure, as geocentric cartesian (x, y, z)
@@ -174,36 +153,25 @@ public:
 
     virtual size_t truncation() const;
 
-    /// Number of points per row of reduced grids
-    virtual const std::vector<long>& pl() const;
-
     virtual const order_type& order() const;
     virtual renumber_type reorder(const order_type&) const;
-
-    /// Renumbering of the points numbered in an order (of this grid's points, e.g. of values held in another order) to
-    /// another order
-    virtual renumber_type reorder(const order_type& from, const order_type& to) const;
 
     virtual const Area& area() const;
     virtual renumber_type crop(const Area&) const;
 
     virtual const Projection& projection() const;
-
+    /// Figure of the grid points (lon, lat), as the projection's
     virtual const Figure& figure() const { return projection().figure(); }
-
-    /// False easting and northing
-    virtual PointXY false_xy() const { return {}; }
 
     virtual const BoundingBox& boundingBox() const;
     [[nodiscard]] virtual BoundingBox* calculate_bbox() const;
 
     [[nodiscard]] virtual Grid* make_grid_reordered(const order_type&) const;
-
-    /// The grid cropped to area, of the same type if supported otherwise unstructured (see
-    /// make_grid_cropped_unstructured_ll)
+    /// The grid cropped to the area, of the same type if supported (e.g. regular_ll by a bounding box), otherwise
+    /// unstructured (see make_grid_cropped_unstructured_ll)
     [[nodiscard]] virtual Grid* make_grid_cropped(const Area&) const;
 
-    /// The points in area (see crop), as an unstructured grid
+    /// The points in the area (see crop), as an unstructured grid (its coordinates cached, exchangeable by uid)
     [[nodiscard]] Grid* make_grid_cropped_unstructured_ll(const Area&) const;
 
     double dx() const;
@@ -229,25 +197,18 @@ protected:
 
     // -- Constructors
 
-    explicit Grid(std::unique_ptr<BoundingBox> = nullptr, std::unique_ptr<const Projection> = nullptr);
+    explicit Grid(BoundingBox* = nullptr, const Projection* = nullptr);
 
     // -- Methods
 
     virtual void fill_spec(spec::Custom&) const;
-
-    /// What iterating over this grid remembers between points, if anything
-    virtual std::unique_ptr<Iterator::State> make_state() const { return nullptr; }
 
     void reset_uid(uid_type = {});
 
     void projection(const Projection* ptr) { projection_.reset(ptr); }
     void boundingBox(BoundingBox* bbox) { bbox_.reset(bbox); }
 
-    static std::unique_ptr<BoundingBox> bounding_box_from_spec(const Spec&);
-    static std::unique_ptr<const Projection> projection_from_spec(const Spec&);
-
-    /// The projection, for a grid made from this one (none if the default)
-    std::unique_ptr<const Projection> projection_copy() const;
+    [[nodiscard]] static BoundingBox* bounding_box_from_spec(const Spec&);
 
 private:
 
@@ -281,23 +242,10 @@ struct GridSpecByName {
     using concrete_generator_t = generator_t::generator_t;
 
     static generator_t& instance();
-
-    /// Register a name pattern (a regular expression, case-insensitive)
-    static void regist(const key_t& pattern, std::unique_ptr<concrete_generator_t> gen) {
-        generator_t::instance().regist(pattern, std::move(gen));
-    }
-    static void unregist(const key_t& pattern) { generator_t::instance().unregist(pattern); }
-
-    /// Register a name (matched literally, case-insensitive) with its spec, or replace it (warning if of another
-    /// grid); these don't load the shared grids (as instance does), since loading them registers by these
-    static void regist(const key_t& name, const spec::Custom&);
-    static void replace(const key_t& name, const spec::Custom&);
-
-    /// If a name is registered (literally, not as matching a pattern)
-    static bool has_name(const std::string& name);
-
-    /// Spec of a registered name (literally, not as matching a pattern)
-    [[nodiscard]] static spec::Spec* spec(const std::string& name);
+    static void regist(const key_t& key, concrete_generator_t* gen) { generator_t::instance().regist(key, gen); }
+    static void regist(const key_t& key, const spec::Custom&);
+    static void unregist(const key_t& key) { generator_t::instance().unregist(key); }
+    static void replace(const key_t& key, const spec::Custom&);
 };
 
 
@@ -307,14 +255,9 @@ struct GridSpecByUID {
     using concrete_generator_t = generator_t::generator_t;
 
     static generator_t& instance();
-    static void regist(const key_t& key, std::unique_ptr<concrete_generator_t> gen) {
-        generator_t::instance().regist(key, std::move(gen));
-    }
-    static void unregist(const key_t& key) { generator_t::instance().unregist(key); }
-
-    /// Register a uid (case-insensitive) with its spec, or replace it; these don't load the shared grids (as instance
-    /// does), since loading them registers by these
+    static void regist(const key_t& key, concrete_generator_t* gen) { generator_t::instance().regist(key, gen); }
     static void regist(const key_t& key, const spec::Custom&);
+    static void unregist(const key_t& key) { generator_t::instance().unregist(key); }
     static void replace(const key_t& key, const spec::Custom&);
 };
 
@@ -324,15 +267,13 @@ using GridRegisterType = ConcreteBuilderT1<Grid, T>;
 
 
 template <typename T>
-struct GridRegisterUID {
-    explicit GridRegisterUID(const std::string& uid) { spec::ConcreteSpecGeneratorT0<T>::regist(uid); }
-};
+using GridRegisterUID = spec::ConcreteSpecGeneratorT0<T>;
 
 
 template <typename T>
 struct GridRegisterName {
     explicit GridRegisterName(const std::string& name_or_pattern) {
-        spec::ConcreteSpecGeneratorT1<T, const std::string&>::regist(name_or_pattern);
+        new spec::ConcreteSpecGeneratorT1<T, const std::string&>(name_or_pattern);
     }
 };
 

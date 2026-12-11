@@ -11,19 +11,20 @@
 
 #include "shapefil.h"
 
+#include "eckit/cache/Download.h"
+#include "eckit/cache/Unzip.h"
 #include "eckit/geo/Area.h"
 #include "eckit/geo/Exceptions.h"
 #include "eckit/geo/LibEcKitGeo.h"
 #include "eckit/geo/Point.h"
 #include "eckit/geo/area/Polygon.h"
-#include "eckit/geo/cache/Download.h"
-#include "eckit/geo/cache/Unzip.h"
 #include "eckit/geo/polygon/Polygon.h"
 #include "eckit/log/JSON.h"
 #include "eckit/log/Log.h"
 #include "eckit/spec/Custom.h"
 #include "eckit/spec/Layered.h"
 #include "eckit/spec/Spec.h"
+#include "eckit/utils/SafeCasts.h"
 
 
 namespace eckit::geo::area::library {
@@ -41,16 +42,16 @@ namespace {
 PathName path_shp(const PathName& file) {
     if (file.extension() == ".zip") {
         // check for exactly one .shp file in the zip
-        if (auto list = cache::Unzip::list(file, true); std::count_if(list.begin(), list.end(), [](const auto& what) {
-                                                            return PathName(what).extension() == ".shp";
-                                                        }) != 1) {
+        if (auto list = eckit::cache::Unzip::list(file, true);
+            std::count_if(list.begin(), list.end(),
+                          [](const auto& what) { return PathName(what).extension() == ".shp"; }) != 1) {
             throw ReadError("Shapefile: found none/more than one .shp file(s) in '" + file + "', expecting one",
                             Here());
         }
 
-        static cache::Unzip unzip(LibEcKitGeo::cacheDir() + "/shapefile");
+        static eckit::cache::Unzip unzip(LibEcKitGeo::cacheRoots("shapefile"));
 
-        auto dir = unzip.to_cached_path(file);
+        auto dir = unzip.toCachedPath(file);
 
         std::vector<PathName> files;
         std::vector<PathName> dirs;
@@ -83,11 +84,11 @@ PathName path_dbf(const PathName& file, const PathName& shp) {
 
 
 PathName download(const std::string& url) {
-    static const cache::Download download;
+    static const eckit::cache::Download download(LibEcKitGeo::cacheRoots("download"));
 
     const auto u = LibEcKitGeo::url(url);
-    return download.to_cached_path(u, cache::Download::url_file_basename(u, false),
-                                   cache::Download::url_file_extension(u));
+    return download.toCachedPath(u, eckit::cache::Download::url_file_basename(u, false),
+                                 eckit::cache::Download::url_file_extension(u));
 }
 
 
@@ -270,13 +271,18 @@ Area* Shapefile::make_area_from_name(const std::string& name) const {
         throw exception::AreaError("Shapefile: '" + name + "' not unique (in field '" + name_ + "')", Here());
     }
 
-    return make_area(static_cast<size_t>(it->second), name);
+    return make_area(into_unsigned(it->second), name);
+}
+
+
+size_t Shapefile::size() const {
+    return into_unsigned(nEntities_);
 }
 
 
 Area* Shapefile::make_area(size_t entity) const {
     auto it = std::find_if(to_entity.begin(), to_entity.end(),
-                           [entity](const auto& kv) { return static_cast<size_t>(kv.second) == entity; });
+                           [entity](const auto& kv) { return into_unsigned(kv.second) == entity; });
     return make_area(entity, it != to_entity.end() ? it->first : "");
 }
 

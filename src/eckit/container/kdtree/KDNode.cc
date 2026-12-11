@@ -44,7 +44,7 @@ void KDNode<Traits>::nearestNeighbourX(Alloc& a, const Point& p, Node*& best, do
 
     double d = Point::distance(p, this->value_.point());
 
-    if (d < max) {
+    if (d < max || (d == max && NodeInfo::before(this->value_, best->value()))) {
         max  = d;
         best = this;
         a.statsNewCandidateOK();
@@ -55,7 +55,7 @@ void KDNode<Traits>::nearestNeighbourX(Alloc& a, const Point& p, Node*& best, do
 
     d = Point::distance(p, this->value_.point(), axis_);
 
-    if (d < max) {
+    if (d <= max) {  // also as near, which may come before the best
 
         // Visit other subtree...
         a.statsCrossOver();

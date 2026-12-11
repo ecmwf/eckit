@@ -57,6 +57,10 @@ public:
     /// Cache paths of a kind (a subdirectory, e.g. downloads), not writable if throwing on a cache miss
     static cache::Roots cacheRoots(const std::string& kind);
 
+    /// Cache paths of a kind of input files (downloads, or what is extracted from them): not caching, files are found
+    /// in the cache paths, but written to a temporary directory of the process (removed at exit), never to the cache
+    static cache::Roots cacheRootsOfInputs(const std::string& kind);
+
     /// Cache paths existing (searched) and writable (none if not caching), as they are when called
     static std::vector<PathName> cacheReadablePaths();
     static std::vector<PathName> cacheWritablePaths();

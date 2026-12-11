@@ -9,6 +9,7 @@
 #include "eckit/cache/DiskCache.h"
 #include "eckit/cache/Download.h"
 #include "eckit/cache/Exceptions.h"
+#include "eckit/eckit_config.h"
 #include "eckit/filesystem/PathName.h"
 #include "eckit/geo/Area.h"
 #include "eckit/geo/Grid.h"
@@ -26,7 +27,7 @@ namespace eckit::geo::test {
 
 
 // ECKIT_GEO_CACHING=0 and ECKIT_GEO_CACHE_PATH (writable) are set by the test environment
-CASE("not caching: cache files found (also in writable paths), but never written") {
+CASE("not caching: cache files found (also in writable paths), but never written (downloads are temporary)") {
     EXPECT_NOT(LibEcKitGeo::caching());
 
     const auto& paths = LibEcKitGeo::cacheRoots().paths();
@@ -69,7 +70,23 @@ CASE("not caching: cache files found (also in writable paths), but never written
         EXPECT_NOT(coordinates_cached(unstructured));
     }
 
-    SECTION("downloads: not found is an error") {
+#if eckit_HAVE_CURL
+    SECTION("downloads: to a temporary directory (once), not to the cache") {
+        const eckit::cache::Download download(LibEcKitGeo::cacheRootsOfInputs("download"));
+
+        const auto path = download.toCachedPath("file://" + file.asString());
+        EXPECT(path.exists());
+        EXPECT(path.asString().rfind(root.asString(), 0) != 0);
+
+        std::string content;
+        std::ifstream(path.asString()) >> content;
+        EXPECT(content == "file");
+
+        EXPECT(download.toCachedPath("file://" + file.asString()) == path);
+    }
+#endif
+
+    SECTION("cache paths of downloads: never written") {
         const eckit::cache::Download download(LibEcKitGeo::cacheRoots("download"));
         EXPECT_THROWS_AS(download.toCachedPath("file://" + file.asString()), eckit::cache::CacheError);
     }

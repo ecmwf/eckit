@@ -4,6 +4,8 @@
 
 #include "eckit/geo/LibEcKitGeo.h"
 
+#include <unistd.h>
+
 #include <algorithm>
 #include <regex>
 #include <sstream>
@@ -87,6 +89,52 @@ PathName LibEcKitGeo::cacheGrid() {
 }
 
 
+namespace {
+
+
+// A temporary directory of the process, removed at exit (not by a forked process, which inherits it)
+class TemporaryDirectory {
+public:
+
+    TemporaryDirectory() : path_(make()), pid_(::getpid()) {}
+
+    TemporaryDirectory(const TemporaryDirectory&)            = delete;
+    TemporaryDirectory(TemporaryDirectory&&)                 = delete;
+    TemporaryDirectory& operator=(const TemporaryDirectory&) = delete;
+    TemporaryDirectory& operator=(TemporaryDirectory&&)      = delete;
+
+    ~TemporaryDirectory() {
+        if (::getpid() == pid_) {
+            try {
+                cache::DiskCache::remove(path_);
+            }
+            catch (...) {
+                // at exit, nothing to report to
+            }
+        }
+    }
+
+    const PathName& path() const { return path_; }
+
+private:
+
+    static PathName make() {
+        static const std::string base{Resource<std::string>("$TMPDIR", "/tmp")};
+        std::string tmpl = base + "/eckit-geo.XXXXXX";
+        if (::mkdtemp(tmpl.data()) == nullptr) {
+            throw FailedSystemCall("mkdtemp(" + tmpl + ")", Here());
+        }
+        return tmpl;
+    }
+
+    const PathName path_;
+    const pid_t pid_;
+};
+
+
+}  // namespace
+
+
 bool LibEcKitGeo::caching() {
     static const bool yes{
         LibResource<bool, LibEcKitGeo>("eckit-geo-caching;$ECKIT_GEO_CACHING", eckit_HAVE_GEO_CACHING)};
@@ -107,6 +155,22 @@ const cache::Roots& LibEcKitGeo::cacheRoots() {
 cache::Roots LibEcKitGeo::cacheRoots(const std::string& kind) {
     auto roots = cacheRoots() / kind;
     return cacheThrowOnMiss() ? cache::Roots{roots.paths(), false} : roots;
+}
+
+
+cache::Roots LibEcKitGeo::cacheRootsOfInputs(const std::string& kind) {
+    auto roots = cacheRoots(kind);
+    if (caching() || cacheThrowOnMiss()) {
+        return roots;
+    }
+
+    // the temporary directory first, so it is the one written to (and searched first, it can't be stale)
+    static const TemporaryDirectory temporary;
+
+    std::vector<PathName> paths{temporary.path() / kind};
+    const auto& cached = roots.paths();
+    paths.insert(paths.end(), cached.begin(), cached.end());
+    return cache::Roots{paths, true};
 }
 
 

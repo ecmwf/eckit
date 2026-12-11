@@ -790,7 +790,8 @@ CASE("alternating rows (or columns)") {
 
 
 CASE("single point, row or column") {
-    // the points as given, of the increment given (even in the direction of a single point)
+    // the points as given, of the increment given (even in the direction of a single point), a single row or column its
+    // own reference (so its spec gives the same, e.g. at 89.7 not on the multiples of 1)
     struct test_t {
         std::string spec;
         std::vector<size_t> shape;
@@ -820,6 +821,11 @@ CASE("single point, row or column") {
               R"({"area":[45,10,45,10],"grid":[0,0]})",
               {10., 45.},
               {10., 45.}},
+             {"{grid: [1, 1], area: [89.7, 10.2, 89.7, 11.2]}",
+              {1, 2},
+              R"({"area":[90,10.2,89.7,11.2],"grid":[1,1],"reference":[0.2,0.7]})",
+              {10.2, 89.7},
+              {11.2, 89.7}},
          }) {
         std::unique_ptr<const Grid> grid(GridFactory::make_from_string(test.spec));
 

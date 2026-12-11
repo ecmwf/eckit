@@ -37,9 +37,10 @@ namespace detail {
 Fraction adjust(const Fraction& target, const Fraction& inc, bool up, double precision = 0.) {
     auto r = target / inc;
 
-    if (0. < precision && 2. * precision < std::abs(static_cast<double>(inc))) {
+    // (compared as fractions, exactly: the precision is a decimal, e.g. 2e-6 is 1/500000)
+    if (const Fraction p{precision}; 0. < precision && p + p < Fraction::abs(inc)) {
         if (const auto m = Fraction{static_cast<Fraction::value_type>(std::llround(static_cast<double>(r)))};
-            std::abs(static_cast<double>(target - m * inc)) <= precision) {
+            Fraction::abs(target - m * inc) <= p) {
             return m * inc;
         }
     }
@@ -186,9 +187,12 @@ Regular::Implementation::Implementation(Fraction inc, Fraction a, Fraction b, Fr
     if (types::is_approximately_equal<double>(inc_, 0.) ||
         types::is_approximately_lesser_or_equal<double>((b_ - a_) * inc_, 0.)) {
         // no increment, or b not in its direction (e.g. a = b): a single value, as given (e.g. a grid of a single
-        // point, row or column)
+        // point, row or column), its own reference (so a range of its spec is of the same value)
         b_    = a_;
         size_ = 1;
+        if (!types::is_approximately_equal<double>(inc_, 0.)) {
+            shift_ = detail::shift(a_, inc_);
+        }
     }
     else {
         // the values, multiples of inc from the reference, within [a, b] (none if between values)

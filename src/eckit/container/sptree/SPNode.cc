@@ -41,7 +41,7 @@ template <class Traits, class NodeType>
 void SPNode<Traits, NodeType>::nearestNeighbourBruteForceX(Alloc& a, const Point& p, Node*& best, double& max,
                                                            int depth) {
     double d = Point::distance(p, value_.point());
-    if (d < max || (d == max && NodeInfo::before(value_, best->value()))) {
+    if (d < max) {
         best = this->asNode();
         max  = d;
     }

@@ -133,7 +133,7 @@ fn search_spec_sets_the_behaviour() {
     let grid = grid(r#"{"grid":[30,30]}"#);
 
     let search = grid
-        .search_with_spec(r#"{"search":"knn","search-k":3}"#)
+        .search_with_spec(r#"{"search-loader":"memory","search":"knn","search-k":3}"#)
         .expect("search");
     assert_eq!(
         search.search(lonlat(15.0, 0.0)).expect("configured"),
@@ -169,18 +169,22 @@ fn search_cache_accounts_for_loaded_searches() {
     search_cache_clear().expect("clear");
     let before = search_cache_statistics().expect("statistics");
 
-    let search = grid.search().expect("search");
+    let search = grid
+        .search_with_spec(r#"{"search-loader":"memory"}"#)
+        .expect("search");
     let footprint = search.footprint().expect("footprint");
-    assert!(footprint.process + footprint.shared > 0);
+    assert!(footprint.memory > 0);
 
     // the cache accounts for the loaded search (other tests may add to it concurrently)
     let after = search_cache_statistics().expect("statistics");
     assert!(after.misses > before.misses);
     assert!(after.size >= 1);
-    assert!(after.usage.process >= footprint.process && after.usage.shared >= footprint.shared);
+    assert!(after.usage.memory >= footprint.memory);
 
     // a second search of the same configuration is a hit
-    let again = grid.search().expect("search");
+    let again = grid
+        .search_with_spec(r#"{"search-loader":"memory"}"#)
+        .expect("search");
     assert!(search_cache_statistics().expect("statistics").hits > after.hits);
     assert_eq!(again.footprint().expect("footprint"), footprint);
 }

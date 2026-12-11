@@ -32,7 +32,7 @@ fn close(a: (f64, f64), b: (f64, f64), eps: f64) -> bool {
 
 const ROTATION: &str = r#"{"grid":[5,5],"rotation":[-40,10]}"#;
 
-const LCC: &str = r#"{"x":[0,120000,2500],"y":[0,170000,2500],"false_xy":[60000.021,85000.055],"projection":{"type":"lcc","lat_0":51.967,"lat_1":51.967,"lon_0":4.9,"reverse":true}}"#;
+const LCC: &str = r#"{"x":[0,120000,2500],"y":[0,170000,2500],"false":[60000.021,85000.055],"projection":{"type":"lcc","lat_0":51.967,"lat_1":51.967,"lon_0":4.9,"reverse":true}}"#;
 
 #[test]
 fn default_projection_of_a_lonlat_grid() {

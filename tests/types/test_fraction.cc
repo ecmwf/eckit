@@ -80,35 +80,6 @@ CASE("Constructing fractions") {
     EXPECT(Fraction(0.07) == Fraction(7, 100));
     EXPECT(Fraction(0.0000007) == Fraction(7, 10000000));
 
-    // of many digits (e.g. angles to the microdegree): the last convergent within the limits, not one rescaled
-
-    EXPECT(Fraction(-89.583334) == Fraction(-44791667, 500000));
-    EXPECT(Fraction(89.995834) == Fraction(44997917, 500000));
-    EXPECT(Fraction(359.995834) == Fraction(179997917, 500000));
-    EXPECT(Fraction(-179.999999) == Fraction(-179999999, 1000000));
-
-    // ... and of a numerator or denominator at the limit (were rescaled: the limit threw, its inverse was zero)
-    {
-        const auto limit = Fraction::max_denominator();
-        EXPECT(Fraction(static_cast<double>(limit)) == Fraction(limit, 1));
-        EXPECT(Fraction(1. / static_cast<double>(limit)) == Fraction(1, limit));
-    }
-
-    // ... without signed overflow on the way (e.g. this GRIB increment), and of infinite or too large values throwing
-    {
-        volatile double vInf = std::numeric_limits<double>::infinity();
-        const double inf     = vInf;
-
-        EXPECT(Fraction(0.0001024) == Fraction(8, 78125));
-        EXPECT_THROWS_AS(Fraction{inf}, BadValue);
-        EXPECT_THROWS_AS(Fraction{-inf}, BadValue);
-
-        // the maximum as a double is rounded up, beyond value_type
-        const auto beyond = static_cast<double>(std::numeric_limits<Fraction::value_type>::max());
-        EXPECT_THROWS_AS(Fraction{beyond}, BadValue);
-        EXPECT_THROWS_AS(Fraction{2. * beyond}, BadValue);
-    }
-
     // operations
 
     EXPECT(Fraction(1, 3) + Fraction(2, 3) == Fraction(10, 10));
@@ -180,15 +151,6 @@ CASE("Constructing fractions") {
 
     // EXPECT(Fraction(5, 3).intergralPart() == 1);
     // EXPECT(Fraction(5, 3).decimalPart() == Fraction(1, 3));
-}
-
-//----------------------------------------------------------------------------------------------------------------------
-
-CASE("Convergent exactly at the numerator limit") {
-    const auto limit   = Fraction::max_denominator();
-    const double value = static_cast<double>(limit) / 3.;
-
-    EXPECT_EQUAL(Fraction(value), Fraction(limit, 3));
 }
 
 //----------------------------------------------------------------------------------------------------------------------

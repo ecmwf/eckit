@@ -44,15 +44,9 @@ Fraction::value_type Fraction::max_denominator() {
 Fraction::Fraction(double value) : top_(1), bottom_(0) {
     ASSERT(!std::isnan(value));
 
-    // infinite or beyond value_type (not convertible)
-    if (!(std::abs(value) < static_cast<double>(VALUE_TYPE_MAX))) {
-        throw BadValue("Cannot compute fraction from " + std::to_string(value));
-    }
-
     // Implementation of the continued fraction algorithm, with
     // - protection overflows, by limiting to sqrt(value_type maximum)
-    // - the last convergent within that limit, inclusive (of the numerator too: rescaling one beyond loses precision)
-    // - limited iterations
+    // - limited interations
     // - increased tolerance on non-convergence (top/bottom greater than value_type maximum)
 
     value_type m00 = 1;
@@ -72,10 +66,6 @@ Fraction::Fraction(double value) : top_(1), bottom_(0) {
         size_t cnt = 0;
 
         while (t2 <= MAX_DENOM) {
-            if (m10 != 0 && m00 > 0 && a > (MAX_DENOM - m01) / m00) {
-                break;
-            }
-
             const auto t1 = m00 * a + m01;
 
             m01 = m00;
@@ -85,17 +75,11 @@ Fraction::Fraction(double value) : top_(1), bottom_(0) {
             m10 = t2;
 
             if (const auto dx = x - static_cast<double>(a);
-                std::abs(dx) < eps || (x = 1. / dx) >= static_cast<double>(VALUE_TYPE_MAX)) {
+                std::abs(dx) < eps || (x = 1. / dx) > static_cast<double>(VALUE_TYPE_MAX)) {
                 break;
             }
 
-            a = static_cast<value_type>(x);
-
-            // the next denominator beyond the limit (checked before its product can overflow)
-            if (a > (MAX_DENOM - m11) / m10) {
-                break;
-            }
-
+            a  = static_cast<value_type>(x);
             t2 = m10 * a + m11;
 
             if (cnt++ > 10000) {
@@ -103,7 +87,7 @@ Fraction::Fraction(double value) : top_(1), bottom_(0) {
             }
         }
 
-        while (m10 > MAX_DENOM || m00 > MAX_DENOM) {
+        while (m10 >= MAX_DENOM || m00 >= MAX_DENOM) {
             m00 >>= 1;
             m10 >>= 1;
         }

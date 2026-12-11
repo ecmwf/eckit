@@ -30,7 +30,8 @@ public:
 
     // -- Overridden methods
 
-    [[nodiscard]] Point point(size_t index) const override;
+    iterator cbegin() const override;
+    iterator cend() const override;
 
     std::string name() const override { return "T" + std::to_string(truncation_); }
 

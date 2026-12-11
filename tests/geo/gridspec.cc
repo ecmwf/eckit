@@ -13,7 +13,7 @@
 #include "eckit/geo/PointLonLat.h"
 #include "eckit/geo/area/BoundingBox.h"
 #include "eckit/geo/order/HEALPix.h"
-#include "eckit/geo/order/RegularScan.h"
+#include "eckit/geo/order/Scan.h"
 #include "eckit/geo/util.h"
 #include "eckit/spec/Custom.h"
 #include "eckit/spec/Layered.h"
@@ -52,16 +52,6 @@ CASE("canonical (global grids)") {
              {"{grid: hr2}", R"({"grid":"H2"})", 48},
              {"{grid: h2n}", R"({"grid":"H2","order":"nested"})", 48},
              {"{grid: o96}", R"({"grid":"O96"})", 40320},
-
-             // rotated (also about the rotated pole), as a projection or as given (rotation: [lat, lon])
-             {"{grid: 10/10, projection: {type: rotation, south_pole: [30, -40]}}",
-              R"({"grid":[10,10],"projection":{"south_pole":[30,-40],"type":"rotation"}})", 684},
-             {"{grid: 10/10, projection: {type: rotation, south_pole: [30, -40], rotation_angle: 15}}",
-              R"({"grid":[10,10],"projection":{"rotation_angle":15,"south_pole":[30,-40],"type":"rotation"}})", 684},
-             {"{grid: 10/10, rotation: [-40, 30], rotation_angle: -15}",
-              R"({"grid":[10,10],"projection":{"rotation_angle":-15,"south_pole":[30,-40],"type":"rotation"}})", 684},
-             {"{grid: o8, rotation: [-40, 30], rotation_angle: 15}",
-              R"({"grid":"O8","projection":{"rotation_angle":15,"south_pole":[30,-40],"type":"rotation"}})", 544},
          }) {
         std::unique_ptr<const Grid> grid(GridFactory::make_from_string(test.gridspec));
 
@@ -106,10 +96,6 @@ CASE("spec round trip (same points)") {
     std::vector<std::string> gridspecs{
         "{grid: [2, 2], area: [60, -10, 30, 40]}",
         R"({"area":[3.4,-6.8,-4.4,4.8],"grid":[0.2,0.2],"order":"i+j+","projection":{"south_pole":[10,-43],"type":"rotation"}})",
-        R"({"grid":[10,10],"projection":{"rotation_angle":15,"south_pole":[30,-40],"type":"rotation"}})",
-        R"({"area":[10,0,-10,20],"grid":[2,2],"projection":{"rotation_angle":-15,"south_pole":[30,-40],"type":"rotation"}})",
-        "{grid: F16, projection: {type: rotation, south_pole: [30, -40], rotation_angle: 15}}",
-        "{grid: O16, projection: {type: rotation, south_pole: [30, -40], rotation_angle: 15}}",
         "{grid: F16}",
         "{grid: F16, area: [60, -10, 30, 40]}",
         "{grid: O16}",
@@ -315,12 +301,12 @@ CASE("order") {
 
     for (const auto& test : {
              test_t{{{"type", "regular_ll"}, {"grid", std::vector<double>{90, 90}}},
-                    order::RegularScan::order_default(),
+                    order::Scan::order_default(),
                     "i+j+",
                     R"({"grid":[90,90]})",
                     R"({"grid":[90,90],"order":"i+j+"})"},
              test_t{{{"type", "regular_gg"}, {"N", 2}},
-                    order::RegularScan::order_default(),
+                    order::Scan::order_default(),
                     "i+j+",
                     R"({"grid":"F2"})",
                     R"({"grid":"F2","order":"i+j+"})"},

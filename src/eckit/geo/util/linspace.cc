@@ -7,8 +7,7 @@
 #include <utility>
 #include <vector>
 
-#include "eckit/cache/MemoryCache.h"
-#include "eckit/geo/LibEcKitGeo.h"
+#include "eckit/geo/cache/MemoryCache.h"
 #include "eckit/types/FloatCompare.h"
 #include "eckit/utils/MD5.h"
 
@@ -19,17 +18,17 @@ namespace eckit::geo::util {
 const std::vector<double>& linspace(double start, double stop, size_t num) {
     const auto key = (eckit::MD5{} << start << stop << num).digest();
 
-    static eckit::cache::MemoryCacheT<decltype(key), std::vector<double>> cache(LibEcKitGeo::memoryCaches());
-    if (const auto* cached = cache.find(key)) {
-        return *cached;
+    static cache::MemoryCacheT<decltype(key), std::vector<double>> cache;
+    if (cache.contains(key)) {
+        return cache[key];
     }
 
     if (num == 0) {
-        return cache.insert(key, {});
+        return (cache[key] = {});
     }
 
     if (num == 1 || types::is_approximately_equal(start, stop)) {
-        return cache.insert(key, {start});
+        return (cache[key] = {start});
     }
 
     const auto step = (stop - start) / static_cast<double>(num - 1);
@@ -39,7 +38,7 @@ const std::vector<double>& linspace(double start, double stop, size_t num) {
                     [start, step, n = 0ULL]() mutable { return start + static_cast<double>(n++) * step; });
     l.back() = stop;  // no rounding past the end (e.g. a pole)
 
-    return cache.insert(key, std::move(l));
+    return (cache[key] = std::move(l));
 }
 
 

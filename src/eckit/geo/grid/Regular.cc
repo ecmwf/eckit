@@ -6,15 +6,15 @@
 
 #include <algorithm>
 #include <cmath>
-#include <utility>
+#include <memory>
 
 #include "eckit/geo/Exceptions.h"
 #include "eckit/geo/PointLonLat.h"
 #include "eckit/geo/Range.h"
 #include "eckit/geo/area/BoundingBox.h"
+#include "eckit/geo/iterator/Regular.h"
 #include "eckit/spec/Custom.h"
 #include "eckit/types/FloatCompare.h"
-#include "eckit/utils/SafeCasts.h"
 
 
 namespace eckit::geo::grid {
@@ -45,7 +45,7 @@ std::vector<size_t> indices_of(const Range& cropped, const Range& range) {
         }
 
         ASSERT(types::is_approximately_equal(*it, value, PointLonLat::EPS));
-        indices.push_back(into_unsigned(it - values.begin()));
+        indices.push_back(static_cast<size_t>(it - values.begin()));
     }
 
     return indices;
@@ -68,39 +68,13 @@ bool any_within(const Range& range, double a, double b) {
 }  // namespace
 
 
-/// The coordinates by scanning direction: along (a, as rows or columns) and across (b)
-struct Regular::State final : Iterator::State {
-    explicit State(const Regular& grid) :
-        grid_(grid),
-        i_then_j_(grid.scan_.is_scan_i_then_j()),
-        alternating_(grid.scan_.is_scan_alternating()),
-        a_(i_then_j_ ? grid.x() : grid.y()),
-        b_(i_then_j_ ? grid.y() : grid.x()) {}
-
-    Point point(size_t index) override {
-        const auto j = index / a_.size();
-        const auto i = index % a_.size();
-        const auto k = alternating_ && j % 2 == 1 ? a_.size() - 1 - i : i;
-        return i_then_j_ ? grid_.point_xy(a_.value(k), b_.value(j)) : grid_.point_xy(b_.value(j), a_.value(k));
-    }
-
-    std::unique_ptr<Iterator::State> clone() const override { return std::make_unique<State>(*this); }
-
-    const Regular& grid_;
-    const bool i_then_j_;
-    const bool alternating_;
-    const Range& a_;
-    const Range& b_;
-};
-
-
-Point Regular::point(size_t index) const {
-    return State(*this).point(index);
+Grid::iterator Regular::cbegin() const {
+    return iterator{new geo::iterator::Regular(*this, 0)};
 }
 
 
-std::unique_ptr<Grid::Iterator::State> Regular::make_state() const {
-    return std::make_unique<State>(*this);
+Grid::iterator Regular::cend() const {
+    return iterator{new geo::iterator::Regular(*this, size())};
 }
 
 
@@ -111,11 +85,6 @@ const Regular::order_type& Regular::order() const {
 
 Grid::renumber_type Regular::reorder(const order_type& to) const {
     return scan_.reorder(to, nx(), ny());
-}
-
-
-Grid::renumber_type Regular::reorder(const order_type& from, const order_type& to) const {
-    return order::RegularScan{from}.reorder(to, nx(), ny());
 }
 
 
@@ -167,20 +136,19 @@ size_t Regular::index(size_t i, size_t j) const {
 }
 
 
-const order::RegularScan& Regular::scan_default() {
-    static const order::RegularScan SCAN;
+const order::Scan& Regular::scan_default() {
+    static const order::Scan SCAN;
     return SCAN;
 }
 
 
-Regular::Regular(order::RegularScan s, std::unique_ptr<const Projection> proj) :
-    Grid(nullptr, std::move(proj)), scan_(s) {}
+Regular::Regular(order::Scan s, const Projection* proj) : Grid(nullptr, proj), scan_(s) {}
 
 
 void Regular::fill_spec(spec::Custom& custom) const {
     Grid::fill_spec(custom);
 
-    if (scan_.order() != order::RegularScan::order_default()) {
+    if (scan_.order() != order::Scan::order_default()) {
         custom.set("order", scan_.order());
     }
 }
@@ -189,7 +157,7 @@ void Regular::scan(const order_type& to) {
     scan_.order(to);
 }
 
-void Regular::scan(order::RegularScan s) {
+void Regular::scan(order::Scan s) {
     scan_ = s;
 }
 

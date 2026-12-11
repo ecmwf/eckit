@@ -6,7 +6,7 @@
 
 #include <algorithm>
 #include <limits>
-#include <utility>
+#include <queue>
 
 
 namespace eckit {
@@ -41,54 +41,32 @@ public:
 private:
 
     size_t k_;
-    NodeList heap_;  // max-heap by distance, at most k (the type of the result, so fill can move it)
-
-    // the farthest replaced by a nearer one (a single sift down, rather than a push and a pop)
-    void replace_top(const NodeInfo& info) {
-        const auto n = heap_.size();
-        size_t i     = 0;
-        for (size_t c = 1; c < n; c = 2 * i + 1) {
-            if (c + 1 < n && heap_[c] < heap_[c + 1]) {
-                ++c;
-            }
-            if (!(info < heap_[c])) {
-                break;
-            }
-            heap_[i] = heap_[c];
-            i        = c;
-        }
-        heap_[i] = info;
-    }
+    std::priority_queue<NodeInfo> queue_;
 
 public:
 
-    SPNodeQueue(size_t k) : k_(k) { heap_.reserve(k); }
+    SPNodeQueue(size_t k) : k_(k) {}
 
     void push(Node* n, ID id, double d) {
-        if (heap_.size() < k_) {
-            heap_.emplace_back(n, id, d);
-            std::push_heap(heap_.begin(), heap_.end());
-        }
-        else if (k_ > 0 && d <= heap_.front().distance_) {
-            // as near as the farthest: replaces it only if before it, so the candidates kept don't depend on the
-            // order they are found in
-            NodeInfo info(n, id, d);
-            if (info < heap_.front()) {
-                replace_top(info);
-            }
+        NodeInfo info(n, id, d);
+        queue_.push(info);
+        while (queue_.size() > k_) {
+            queue_.pop();
         }
     }
 
-    double largest() const { return heap_.empty() ? std::numeric_limits<double>::max() : heap_.front().distance_; }
+    double largest() const { return queue_.size() ? queue_.top().distance_ : std::numeric_limits<double>::max(); }
 
-    // the candidates, nearest first (the queue is left empty)
     void fill(NodeList& v) {
-        v = std::move(heap_);
-        heap_.clear();
+        v.reserve(k_);
+        while (!queue_.empty()) {
+            v.push_back(queue_.top());
+            queue_.pop();
+        }
         std::sort(v.begin(), v.end());
     }
 
-    bool incomplete() const { return heap_.size() < k_; }
+    bool incomplete() const { return queue_.size() < k_; }
 };
 
 }  // namespace eckit

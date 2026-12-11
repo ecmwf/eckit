@@ -5,7 +5,6 @@
 #pragma once
 
 #include <cstddef>
-#include <memory>
 #include <string>
 #include <vector>
 
@@ -42,7 +41,8 @@ public:
 
     // -- Overridden methods
 
-    [[nodiscard]] Point point(size_t index) const override;
+    iterator cbegin() const override;
+    iterator cend() const override;
 
     uid_type calculate_uid() const override;
 
@@ -53,6 +53,9 @@ public:
 
     BoundingBox* calculate_bbox() const override;
 
+    [[nodiscard]] Point first_point() const override;
+    [[nodiscard]] Point last_point() const override;
+    [[nodiscard]] std::vector<Point> to_points() const override;
     [[nodiscard]] std::pair<std::vector<double>, std::vector<double>> to_latlons() const override;
 
     const order_type& order() const override;
@@ -62,15 +65,14 @@ public:
 
     [[nodiscard]] static Spec* spec_from_uid(const std::string& name);
 
+    [[nodiscard]] static Arrangement arrangement_from_string(const std::string&);
+    [[nodiscard]] static std::string arrangement_to_string(Arrangement);
+
 private:
 
     // -- Methods
 
     [[nodiscard]] const cache::LatitudeLongitude& record() const;
-
-    // -- Overridden methods
-
-    std::unique_ptr<Iterator::State> make_state() const override;
 
     // -- Members
 

@@ -5,6 +5,7 @@
 #include "eckit/geo/range/Regular.h"
 
 #include <algorithm>
+#include <cmath>
 #include <optional>
 #include <vector>
 
@@ -31,9 +32,19 @@ using lock_type = util::lock_type<lock_tag>;
 namespace detail {
 
 
-/// A multiple of inc, the nearest to target (up or down)
-Fraction adjust(const Fraction& target, const Fraction& inc, bool up) {
+/// A multiple of inc, the nearest to target (up or down); a multiple within precision is the target (e.g. of bounds
+/// encoded to the microdegree, truncated inwards), unless the increment is too small to tell
+Fraction adjust(const Fraction& target, const Fraction& inc, bool up, double precision = 0.) {
     auto r = target / inc;
+
+    // (compared as fractions, exactly: the precision is a decimal, e.g. 2e-6 is 1/500000)
+    if (const Fraction p{precision}; 0. < precision && p + p < Fraction::abs(inc)) {
+        if (const auto m = Fraction{static_cast<Fraction::value_type>(std::llround(static_cast<double>(r)))};
+            Fraction::abs(target - m * inc) <= p) {
+            return m * inc;
+        }
+    }
+
     auto n = r.integralPart() + ((r.integer() || (r > 0) != up) ? 0 : up ? 1 : -1);
 
     return n * inc;
@@ -176,9 +187,12 @@ Regular::Implementation::Implementation(Fraction inc, Fraction a, Fraction b, Fr
     if (types::is_approximately_equal<double>(inc_, 0.) ||
         types::is_approximately_lesser_or_equal<double>((b_ - a_) * inc_, 0.)) {
         // no increment, or b not in its direction (e.g. a = b): a single value, as given (e.g. a grid of a single
-        // point, row or column)
+        // point, row or column), its own reference (so a range of its spec is of the same value)
         b_    = a_;
         size_ = 1;
+        if (!types::is_approximately_equal<double>(inc_, 0.)) {
+            shift_ = detail::shift(a_, inc_);
+        }
     }
     else {
         // the values, multiples of inc from the reference, within [a, b] (none if between values)
@@ -187,18 +201,29 @@ Regular::Implementation::Implementation(Fraction inc, Fraction a, Fraction b, Fr
         const auto first = shift_ + detail::adjust(a_ - shift_, inc_, true);
         const auto last  = shift_ + detail::adjust(b_ - shift_, inc_, false);
 
+        // the last value of the first by the number of values (as a + k inc, the same of fractions of large terms, if
+        // rounded)
         if ((last - first) * inc_ >= 0) {
             a_    = first;
-            b_    = last;
-            size_ = detail::N(inc_, a_, b_);
+            size_ = detail::N(inc_, first, last);
+            b_    = a_ + Fraction{static_cast<Fraction::value_type>(size_ - 1)} * inc_;
         }
     }
 
-    // a single value (or none) has no increment
-    if (size_ <= 1) {
+    // no value has no increment, a single value keeps it (e.g. of a grid of a single row, as encoded)
+    if (size_ == 0) {
         inc_   = {};
         shift_ = {};
     }
+}
+
+
+Fraction Regular::adjust(const Fraction& value, const Fraction& inc, const Fraction& ref, bool up, double precision) {
+    ASSERT(inc != 0);
+    ASSERT(precision >= 0.);
+
+    const auto shift = detail::shift(ref, inc);
+    return shift + detail::adjust(value - shift, inc, up, precision);
 }
 
 

@@ -18,6 +18,7 @@
 #include "eckit/spec/Custom.h"
 #include "eckit/spec/Layered.h"
 #include "eckit/types/FloatCompare.h"
+#include "eckit/types/Fraction.h"
 
 
 namespace eckit::geo::grid::regular {
@@ -32,6 +33,21 @@ RegularLL::Increments::Increments(value_type dlon, value_type dlat) : array{dlon
     if (dlon < 0 || dlat < 0) {
         throw exception::GridError("RegularLL: {grid: [dlon, dlat]} (positive) expected", Here());
     }
+}
+
+
+bool RegularLL::Increments::periodic() const {
+    return dlon() > 0 && (Fraction{PointLonLat::FULL_ANGLE} / Fraction{dlon()}).integer();
+}
+
+
+bool RegularLL::Increments::lon_shifted(value_type lon) const {
+    return dlon() > 0 && !(Fraction{lon} / Fraction{dlon()}).integer();
+}
+
+
+bool RegularLL::Increments::lat_shifted(value_type lat) const {
+    return dlat() > 0 && !(Fraction{lat} / Fraction{dlat()}).integer();
 }
 
 
@@ -101,7 +117,11 @@ Grid::Spec* RegularLL::spec(const std::string& name) {
 
 
 void RegularLL::fill_spec(spec::Custom& custom) const {
-    Regular::fill_spec(custom);
+    // as Regular::fill_spec, but the area of the grid's own frame (below), not of boundingBox() (of the rotated grid)
+    projection().fill_grid_spec(custom);
+    if (const auto order = scan().order(); order != order::RegularScan::order_default()) {
+        custom.set("order", order);
+    }
 
     custom.set("grid", std::vector<double>{std::abs(dx()), std::abs(dy())});
 
@@ -142,7 +162,9 @@ Grid::BoundingBox* RegularLL::calculate_bbox() const {
         return calculate_bbox_xy();
     }
 
-    return area::BoundingBox::make_from_projection(PointLonLat{x_.min(), y_.min()}, PointLonLat{x_.max(), y_.max()}, p)
+    // the longitudes around the globe (periodic) to the full angle, not to the last longitude
+    const auto east = x_.periodic() ? x_.min() + PointLonLat::FULL_ANGLE : x_.max();
+    return area::BoundingBox::make_from_projection(PointLonLat{x_.min(), y_.min()}, PointLonLat{east, y_.max()}, p)
         .release();
 }
 

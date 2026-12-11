@@ -405,6 +405,15 @@ Grid::renumber_type Grid::reorder(const order_type&) const {
 }
 
 
+Grid::renumber_type Grid::reorder(const order_type& from, const order_type& to) const {
+    if (from == order()) {
+        return reorder(to);
+    }
+
+    throw exception::NotImplemented("Grid: reorder(from, to) is not implemented for type '" + type() + "'", Here());
+}
+
+
 Grid* Grid::make_grid_reordered(const order_type&) const {
     throw exception::NotImplemented("Grid: make_grid_reordered() is not implemented for type '" + type() + "'", Here());
 }
@@ -634,8 +643,13 @@ Grid::Spec* GridFactory::make_spec(const Grid::Spec& spec) {
     static const std::string PROJECTION{"projection"};
     static const std::string ROTATION{"rotation"};
 
+    // the rotation as given (rotation: [lat, lon]), and its angle
     if (!cfg->has(PROJECTION) && cfg->has(ROTATION)) {
-        back->set(PROJECTION, new spec::Custom({{"type", ROTATION}, {ROTATION, cfg->get_double_vector(ROTATION)}}));
+        auto* rotation = new spec::Custom({{"type", ROTATION}, {ROTATION, cfg->get_double_vector(ROTATION)}});
+        if (double angle = 0.; cfg->get("rotation_angle", angle)) {
+            rotation->set("rotation_angle", angle);
+        }
+        back->set(PROJECTION, rotation);
     }
 
     if (!back->empty()) {

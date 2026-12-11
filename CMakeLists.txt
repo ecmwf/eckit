@@ -27,7 +27,7 @@ ecbuild_add_option( FEATURE SANDBOX
                     DEFAULT OFF
                     DESCRIPTION "Sandbox playground for prototyping code that may never see the light of day" )
 
-# Force eckit libraries to be be built as static libraries
+# Force eckit libraries to be built as static libraries
 # n.b. this is for experts only. This is known to break a subset of functionality in eckit.
 #      no support will be provided for builds using static builds
 

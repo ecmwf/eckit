@@ -16,14 +16,14 @@
 //!
 //! # Caching
 //!
-//! Unstructured grids ([`Grid::from_latlons`], [`Grid::to_unstructured_ll`],
-//! [`Grid::cropped_unstructured_ll`], and so the cropping of projected grids)
-//! and polygon areas keep their coordinates in eckit geo's cache, which has to
-//! be enabled: resource `eckit-geo-caching` or environment variable
-//! `ECKIT_GEO_CACHING`, defaulting to the `geo-caching` feature of `eckit-sys`
-//! (off). The cache directory is resource `eckit-geo-cache-path` or
-//! `ECKIT_GEO_CACHE_PATH`, by default `~/.cache/eckit/geo`. Without it, those
-//! grids fail to build with a `CacheManager cannot create key` error.
+//! Searches, crops and the coordinates of unstructured grids ([`Grid::from_latlons`],
+//! [`Grid::to_unstructured_ll`], [`Grid::cropped_unstructured_ll`]) are kept in
+//! memory, and also written to cache files when caching is enabled: resource
+//! `eckit-geo-caching` or environment variable `ECKIT_GEO_CACHING`, defaulting
+//! to the `geo-caching` feature of `eckit-sys` (off). Cache paths are resource
+//! `eckit-geo-cache-path` or `ECKIT_GEO_CACHE_PATH` (`path1:path2:...`,
+//! searched in order, written to the first writable), by default `~/.cache`,
+//! then those of `ECKIT_CACHE_PATH`; files are under `eckit/geo` of each.
 //!
 //! eckit registers every unstructured grid by uid in a process-wide registry
 //! as it is built, re-registering on each build. Building grids of the same
@@ -69,6 +69,8 @@ pub enum Point {
     LonLat { lon: f64, lat: f64 },
     /// Geographic coordinates, in radians.
     LonLatR { lon: f64, lat: f64 },
+    /// Geographic coordinates, in degrees, and height above the figure, in metres.
+    LonLatH { lon: f64, lat: f64, height: f64 },
 }
 
 impl From<eckit_sys::geo::RawPoint> for Point {
@@ -81,6 +83,11 @@ impl From<eckit_sys::geo::RawPoint> for Point {
             PointKind::Xyz => Self::Xyz { x: a, y: b, z: c },
             PointKind::LonLat => Self::LonLat { lon: a, lat: b },
             PointKind::LonLatR => Self::LonLatR { lon: a, lat: b },
+            PointKind::LonLatH => Self::LonLatH {
+                lon: a,
+                lat: b,
+                height: c,
+            },
             kind => unreachable!("unknown eckit::geo::Point kind {}", kind.repr),
         }
     }
@@ -95,6 +102,7 @@ impl From<Point> for eckit_sys::geo::RawPoint {
             Point::Xyz { x, y, z } => (PointKind::Xyz, [x, y, z]),
             Point::LonLat { lon, lat } => (PointKind::LonLat, [lon, lat, 0.0]),
             Point::LonLatR { lon, lat } => (PointKind::LonLatR, [lon, lat, 0.0]),
+            Point::LonLatH { lon, lat, height } => (PointKind::LonLatH, [lon, lat, height]),
         };
         Self { kind, coords }
     }
@@ -167,7 +175,7 @@ impl Grid {
     /// Named, it is also rebuilt by [`Grid::from_name`]; the name does not
     /// change the uid.
     ///
-    /// Needs eckit geo's cache (see the [module docs](self#caching)).
+    /// Its coordinates are cached (see the [module docs](self#caching)).
     ///
     /// ```no_run
     /// # fn main() -> eckit::Result<()> {
@@ -201,9 +209,10 @@ impl Grid {
     ///
     /// Grids shipped as data files (ORCA, FESOM, ICON) are described by an
     /// entry in eckit's shared grid catalog, keyed by uid, which carries what
-    /// the gridSpec does not: the data URL, shape and arrangement. For
-    /// every other grid the entry is the grid's own canonical spec, so the
-    /// catalog is never empty and compares equal to [`Grid::spec`].
+    /// the gridSpec does not: the data URL, shape and arrangement. Named
+    /// grids (e.g. O16) have their registered entry, with their type and
+    /// uid; for every other grid the entry is the grid's own canonical spec,
+    /// so the catalog is never empty.
     ///
     /// The view borrows the entry the grid caches, like [`Grid::spec`]; the
     /// lookup runs once, on first call.
@@ -214,7 +223,7 @@ impl Grid {
     /// let grid = eckit::Grid::from_name("O16")?;
     /// let catalog = grid.catalog()?;
     /// assert_eq!(catalog.get::<String>("grid")?, "O16");
-    /// assert_eq!(catalog.to_json_str()?, grid.spec().to_json_str()?);
+    /// assert_eq!(catalog.get::<String>("type")?, "reduced_gg");
     /// # Ok(())
     /// # }
     /// ```
@@ -428,7 +437,7 @@ impl Grid {
     /// buffers; O1280 alone is 6.6 million points per array.
     ///
     /// Fails with [`Error::GridError`](crate::Error) if the grid's points are
-    /// not geographic ([`Point::LonLat`] or [`Point::LonLatR`]); see
+    /// not geographic ([`Point::LonLat`], [`Point::LonLatR`] or [`Point::LonLatH`]); see
     /// [`Grid::fill_xyz`] for coordinates every grid can give.
     pub fn fill_latlons(&self, lat: &mut [f64], lon: &mut [f64]) -> Result<()> {
         self.inner
@@ -484,7 +493,7 @@ impl Grid {
     }
 
     /// This grid as an unstructured grid of the same (lon, lat) points,
-    /// optionally named; see [`Grid::from_latlons`], and the cache it needs.
+    /// optionally named; see [`Grid::from_latlons`].
     pub fn to_unstructured_ll(&self, name: Option<&str>) -> Result<Self> {
         self.inner
             .to_unstructured_ll(name.unwrap_or_default())
@@ -517,9 +526,7 @@ impl Grid {
     /// geographic grid by a bounding box), otherwise unstructured; its points
     /// are those of [`Grid::crop`], in that order.
     ///
-    /// An unstructured result needs eckit geo's cache (see the [module
-    /// docs](self#caching)); an empty intersection is a
-    /// [`Error::GridError`](crate::Error).
+    /// An empty intersection is a [`Error::GridError`](crate::Error).
     pub fn cropped(&self, area: impl AsRef<Area>) -> Result<Self> {
         self.inner
             .make_grid_cropped(area.as_ref().as_sys())
@@ -565,9 +572,10 @@ impl Grid {
     /// A search configured by a spec, so that [`Search::search`] runs it.
     ///
     /// Keys: `search` (`nn`, `knn`, `radius`, `knn_or_radius`,
-    /// `knn_and_radius`), `search-k`, `search-radius` (metres), and for the
-    /// k-d tree `search-loader` (`memory`, `mapped-memory`, `file-io`,
-    /// `shmem`, ...), `caching`, `search-fast-build`.
+    /// `knn_and_radius`, `knn_or_same_radius`), `search-k`, `search-radius` (metres),
+    /// `search-tolerance` (metres, default 1), and for the
+    /// k-d tree `search-fast-build` (its loader is the library's,
+    /// `eckit-geo-search-loader`).
     ///
     /// ```
     /// # fn main() -> eckit::Result<()> {
@@ -718,20 +726,50 @@ impl SpecGet for Vec<String> {
 
 /// Total size of eckit geo's process-global memory caches, in bytes.
 ///
-/// These caches grow as distinct grids are built (Gaussian latitudes, `HEALPix`
-/// tables, downloaded grid data) and are never evicted, so a long-running
-/// process should watch this and call [`cache_purge`].
+/// Searches and crops are evicted beyond their capacities (resources
+/// `eckit-geo-cache-search-capacity`, `eckit-geo-cache-crop-capacity`), and
+/// released by [`cache_purge`]. The other caches (Gaussian latitudes, `HEALPix`
+/// tables, grid coordinates) are counted too, but kept, as grids use them.
 #[must_use]
 pub fn cache_footprint() -> usize {
-    eckit_sys::geo::MemoryCache::total_footprint()
+    eckit_sys::geo::GridWrapper::cache_footprint()
 }
 
-/// Drop every entry from eckit geo's process-global memory caches.
+/// Release the cached searches and crops; those in use stay valid.
 ///
-/// Live grids keep working, they recompute on next use. However eckit's
-/// own iterators hold references into these caches while they run, so do not
-/// purge while another thread is inside [`Grid::fill_latlons`],
-/// [`Grid::to_latlons`] or any other grid call.
-pub fn cache_purge() {
-    eckit_sys::geo::MemoryCache::total_purge();
+/// # Errors
+///
+/// If the caches cannot be set up (e.g. an unknown eviction policy).
+pub fn cache_purge() -> Result<()> {
+    eckit_sys::geo::GridWrapper::cache_purge().map_err(eckit_sys::Error::from)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Point;
+
+    #[test]
+    fn point_roundtrip_through_raw_point() {
+        for point in [
+            Point::Xy { x: 1.0, y: 2.0 },
+            Point::Xyz {
+                x: 1.0,
+                y: 2.0,
+                z: 3.0,
+            },
+            Point::LonLat {
+                lon: 10.0,
+                lat: 20.0,
+            },
+            Point::LonLatR { lon: 0.1, lat: 0.2 },
+            Point::LonLatH {
+                lon: 10.0,
+                lat: 20.0,
+                height: 30.0,
+            },
+        ] {
+            let raw = eckit_sys::geo::RawPoint::from(point);
+            assert_eq!(Point::from(raw), point);
+        }
+    }
 }

@@ -11,6 +11,8 @@
 #include "eckit/geo/Exceptions.h"
 #include "eckit/geo/Point.h"
 #include "eckit/geo/area/BoundingBox.h"
+#include "eckit/geo/area/BoundingBoxXY.h"
+#include "eckit/geo/projection/Rotation.h"
 #include "eckit/spec/Custom.h"
 #include "eckit/testing/Test.h"
 
@@ -42,7 +44,8 @@ CASE("AreaFactory::make_from_string") {
     std::unique_ptr<const Area> area2(
         geo::AreaFactory::make_from_string(R"({north: 10, west: 35641, south: 0, east: 15130})"));
 
-    EXPECT(area2->spec_str() == R"({"area":[10,1,0,10]})");
+    // west as given
+    EXPECT(area2->spec_str() == R"({"area":[10,35641,0,35650]})");
 }
 
 
@@ -77,8 +80,26 @@ CASE("global") {
 }
 
 
+CASE("global, of a rotation") {
+    // the sphere is the sphere, whichever the rotation (also about the rotated pole), and a regional box isn't global
+    const std::vector<double> angles{0., 15., 90., -15., 180.};
+    for (const auto& angle : angles) {
+        const projection::Rotation rotation({30., -40.}, angle);
+
+        auto global = area::BoundingBox::make_from_projection(PointLonLat{0., -90.}, PointLonLat{360., 90.}, rotation);
+        ASSERT(global);
+        EXPECT(global->global());
+
+        auto regional =
+            area::BoundingBox::make_from_projection(PointLonLat{-10., -10.}, PointLonLat{10., 10.}, rotation);
+        ASSERT(regional);
+        EXPECT(!regional->global());
+    }
+}
+
+
 CASE("latitude (checks)") {
-    EXPECT_THROWS(area::BoundingBox(-90, 0, 90, 360));  // fails South<=North
+    EXPECT_THROWS_AS(area::BoundingBox(-90, 0, 90, 360), exception::AreaError);  // fails South<=North
     EXPECT_NO_THROW(area::BoundingBox(90, 0, 90, 360));
     EXPECT_NO_THROW(area::BoundingBox(-90, 0, -90, 360));
 }
@@ -122,11 +143,13 @@ CASE("assignment") {
 
     EXPECT_NOT(a.north() == b.north());
     EXPECT(a != b);
+    EXPECT(a.spec_str() != b.spec_str());  // (the spec is computed, and kept)
 
     b = a;
 
     EXPECT(a.north() == b.north());
     EXPECT(a == b);
+    EXPECT(a.spec_str() == b.spec_str());  // (the spec is of the assigned)
 
     b = {30., b.west(), b.south(), b.east()};
 
@@ -213,6 +236,46 @@ CASE("intersects") {
     EXPECT(crop.intersects(grid));
     EXPECT(grid.west() == -180.);
     EXPECT(grid.east() == 180.);
+}
+
+
+CASE("BoundingBoxXY") {
+    const area::BoundingBoxXY box(0, 0, 2, 1);
+
+    // inside, including the edges, and outside
+    const std::vector<PointXY> inside{PointXY{1, 0.5}, PointXY{0, 0}, PointXY{2, 1}, PointXY{0, 1}};
+    for (const auto& p : inside) {
+        EXPECT(box.contains(p));
+    }
+
+    const std::vector<PointXY> outside{PointXY{-1, 0.5}, PointXY{3, 0.5}, PointXY{1, -1}, PointXY{1, 2}};
+    for (const auto& p : outside) {
+        EXPECT_NOT(box.contains(p));
+    }
+
+    EXPECT(box.contains(area::BoundingBoxXY(0.5, 0.5, 1, 1)));
+    EXPECT_NOT(box.contains(area::BoundingBoxXY(0.5, 0.5, 3, 1)));
+
+    // of (x, y) points, not (lon, lat)
+    EXPECT_THROWS_AS(box.contains(PointLonLat{1, 0.5}), exception::AreaError);
+
+    // min <= max
+    EXPECT_THROWS_AS(area::BoundingBoxXY(2, 0, 0, 1), exception::AreaError);
+
+    // from a spec, as the four values
+    using A = std::unique_ptr<const Area>;
+
+    A from_spec(AreaFactory::make_from_string("{type: bounding_box_xy, bounding_box_xy: [0, 0, 2, 1]}"));
+    EXPECT(from_spec->spec_str() == R"({"bounding_box_xy":[0,0,2,1],"type":"bounding_box_xy"})");
+
+    const std::vector<std::string> specs{"{type: bounding_box_xy, bounding_box_xy: [0, 0, 2]}",
+                                         "{type: bounding_box_xy, min_x: 0, min_y: 0, max_x: 2, max_y: 1}"};
+    for (const std::string& spec : specs) {
+        EXPECT_THROWS_AS(A(AreaFactory::make_from_string(spec)), exception::SpecError);
+    }
+
+    EXPECT_THROWS_AS(A(AreaFactory::make_from_string("{type: bounding_box_xy, bounding_box_xy: [2, 0, 0, 1]}")),
+                     exception::AreaError);
 }
 
 

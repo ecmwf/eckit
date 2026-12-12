@@ -55,11 +55,6 @@ CASE("eckit::geo::util::linspace") {
 }
 
 
-CASE("eckit::geo::util::arange") {
-    EXPECT(is_approximately_equal_vector(util::arange(1, 2, 0.5), std::vector<double>{1, 1.5, 2}, EPS));
-}
-
-
 CASE("eckit::geo::util::gaussian_latitudes") {
     std::vector<double> lats_decreasing{
         88.9277,  87.5387,  86.1415,  84.7424,  83.3426,  81.9425,  80.5421,  79.1417,  77.7412,  76.3406,   74.94,

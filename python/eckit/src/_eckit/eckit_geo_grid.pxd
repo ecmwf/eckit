@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 
+from libcpp cimport bool
 from libcpp.string cimport string
 from libcpp.utility cimport pair
 from libcpp.vector cimport vector
@@ -24,6 +25,8 @@ cdef extern from "eckit/geo/Grid.h" namespace "eckit::geo":
         string type() const
         string uid() const
         string order() const
+        string name() except +
+        string arrangement() except +
 
         pair[vector[double], vector[double]] to_latlons() except +
         vector[vector[double]] to_xyz() except +
@@ -49,12 +52,19 @@ cdef extern from "eckit/geo/Grid.h" namespace "eckit::geo":
         const Grid* make_from_string(const string) except +
 
 
+cdef extern from "eckit/geo/grid/unstructured/UnstructuredLLH.h" namespace \
+        "eckit::geo::grid::unstructured":
+    cdef cppclass UnstructuredLLH(Grid):
+        UnstructuredLLH(vector[double], vector[double], vector[double]) except +
+
+
 cdef extern from "eckit/geo/grid/Unstructured.h" namespace "eckit::geo::grid":
     cdef cppclass Unstructured(Grid):
         Unstructured(
             const vector[double]& longitudes,
             const vector[double]& latitudes,
             const string& name,
+            bool duplicates_allowed,
         ) except +
 
 
@@ -92,6 +102,9 @@ cdef extern from * namespace "eckit::geo::python":
                 }
                 else if constexpr (std::is_same_v<P, PointLonLatR>) {
                     return {q.lonr(), q.latr()};
+                }
+                else if constexpr (std::is_same_v<P, PointLonLatH>) {
+                    return {q.lon(), q.lat(), q.height()};
                 }
                 else {
                     throw exception::GridError("Grid: invalid point", Here());

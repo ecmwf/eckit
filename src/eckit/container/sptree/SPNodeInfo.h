@@ -5,9 +5,23 @@
 #define SPNodeInfo_H
 
 #include <iostream>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 namespace eckit {
+
+
+namespace sptree {
+
+template <class T, class = void>
+struct is_less_comparable : std::false_type {};
+
+template <class T>
+struct is_less_comparable<T, std::void_t<decltype(std::declval<const T&>() < std::declval<const T&>())>>
+    : std::true_type {};
+
+}  // namespace sptree
 
 
 template <class Traits, class NodeType>
@@ -42,7 +56,29 @@ public:
 
     ID id() const { return id_; }
 
-    bool operator<(const SPNodeInfo& other) const { return distance_ < other.distance_; }
+    // By distance, then as before(), so the results don't depend on the tree's build or the order of the search
+    bool operator<(const SPNodeInfo& other) const {
+        if (distance_ != other.distance_) {
+            return distance_ < other.distance_;
+        }
+        return before(value(), other.value());
+    }
+
+    // Order of equally near values: by coordinates, then by payload if it is comparable (it isn't required to be, so
+    // otherwise points of the same coordinates are not ordered)
+    static bool before(const Value& a, const Value& b) {
+        for (size_t i = 0; i < Point::DIMS; ++i) {
+            if (a.point().x(i) != b.point().x(i)) {
+                return a.point().x(i) < b.point().x(i);
+            }
+        }
+
+        if constexpr (sptree::is_less_comparable<Payload>::value) {
+            return a.payload() < b.payload();
+        }
+
+        return false;
+    }
 
     using NodeList = std::vector<SPNodeInfo>;
 

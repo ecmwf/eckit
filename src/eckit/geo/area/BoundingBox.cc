@@ -5,7 +5,9 @@
 #include "eckit/geo/area/BoundingBox.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
+#include <iterator>
 #include <utility>
 #include <vector>
 
@@ -137,11 +139,12 @@ struct Derivate {
     void operator=(const Derivate&) = delete;
     void operator=(Derivate&&)      = delete;
 
-    [[nodiscard]] static Derivate* make(const std::string& type, const Projection& p, PointXY A, PointXY B, double h,
-                                        double refLongitude = 0.) {
+    static std::unique_ptr<const Derivate> make(const std::string& type, const Projection& p, PointXY A, PointXY B,
+                                                double h, double refLongitude = 0.) {
+        // a segment shorter than h: a derivative of constant sign, so no extremum is searched
         struct Degenerate final : Derivate {
             using Derivate::Derivate;
-            PointLonLat d(PointXY) const override { return {99, 99}; }  // FIXME
+            PointLonLat d(PointXY) const override { return {1., 1.}; }
         };
 
         struct Forwards final : Derivate {
@@ -164,19 +167,19 @@ struct Derivate {
         ASSERT(0. < h);
 
         if (A.distance2(B) < h * h) {
-            return new Degenerate(p, A, B, h, refLongitude);
+            return std::make_unique<Degenerate>(p, A, B, h, refLongitude);
         }
 
         if (type == "forwards") {
-            return new Forwards(p, A, B, h, refLongitude);
+            return std::make_unique<Forwards>(p, A, B, h, refLongitude);
         }
 
         if (type == "backwards") {
-            return new Backwards(p, A, B, h, refLongitude);
+            return std::make_unique<Backwards>(p, A, B, h, refLongitude);
         }
 
         if (type == "central") {
-            return new Central(p, A, B, h, refLongitude);
+            return std::make_unique<Central>(p, A, B, h, refLongitude);
         }
 
         throw BadValue("Derivate: unknown type '" + type + "', choices are: forwards, backwards, central", Here());
@@ -200,17 +203,17 @@ private:
 };
 
 
+// The bounding box of the rectangle [min, max] of the projection's target (x, y); if x is periodic (period_x > 0, e.g.
+// longitudes), points of x outside of the rectangle by periods are in it
 [[nodiscard]] std::unique_ptr<BoundingBox> make_bounding_box(PointXY min, PointXY max, const Projection& projection,
-                                                             double precision_ll, double precision_xy) {
+                                                             double precision_ll, double precision_xy,
+                                                             double period_x = 0.) {
     using types::is_strictly_greater;
 
 
     // 0. setup
 
-    // use central longitude as absolute reference (keep points within +-180 longitude range)
     const PointXY centre_xy{(min.X() + max.X()) / 2., (min.Y() + max.Y()) / 2.};
-    const auto centre_ll  = std::get<PointLonLat>(projection.inv(centre_xy));  // asserts fwd(PointLonLat) -> PointXY
-    const auto centre_lon = centre_ll.lon();
 
     const std::string derivative_type = "central";
     const double h_ll                 = precision_ll;
@@ -222,15 +225,42 @@ private:
 
     struct : public std::pair<PointXY, PointXY> {
         using pair::pair;
+        double period = 0.;
         bool contains(const PointXY& P) const {
-            return (first.X() < P.X() && P.X() < second.X()) && (first.Y() < P.Y() && P.Y() < second.Y());
+            auto x = P.X();
+            if (period > 0.) {
+                x = first.X() + std::fmod(std::fmod(x - first.X(), period) + period, period);
+            }
+            return (first.X() < x && x < second.X()) && (first.Y() < P.Y() && P.Y() < second.Y());
         }
     } rect(min, max);
+    rect.period = period_x;
 
     const std::pair<PointXY, PointXY> segments[] = {{{min.X(), max.Y()}, {max.X(), max.Y()}},
                                                     {{max.X(), max.Y()}, {max.X(), min.Y()}},
                                                     {{max.X(), min.Y()}, {min.X(), min.Y()}},
                                                     {{min.X(), min.Y()}, {min.X(), max.Y()}}};
+
+    // the centre or corners outside of the projection domain (e.g. a full disk, of corners in space): the extrema are
+    // not on the edges, so the box is global (containing every point)
+    auto in_domain = [&projection](const PointXY& p) {
+        try {
+            const auto q = std::get<PointLonLat>(projection.inv(p));
+            return std::isfinite(q.lon()) && std::isfinite(q.lat());
+        }
+        catch (const exception::ProjectionError&) {
+            return false;
+        }
+    };
+
+    if (!in_domain(centre_xy) ||
+        !std::all_of(std::begin(segments), std::end(segments), [&](const auto& s) { return in_domain(s.first); })) {
+        return std::make_unique<BoundingBox>();
+    }
+
+    // use central longitude as absolute reference (keep points within +-180 longitude range)
+    const auto centre_ll  = std::get<PointLonLat>(projection.inv(centre_xy));  // asserts fwd(PointLonLat) -> PointXY
+    const auto centre_lon = centre_ll.lon();
 
     BoundLonLat bounds(centre_ll, centre_ll);
     for (const auto& [A, dummy] : segments) {
@@ -252,8 +282,7 @@ private:
 
     for (auto [A, B] : segments) {
         if (!bounds.includesNorthPole() || !bounds.includesSouthPole()) {
-            std::unique_ptr<const Derivate> derivate(Derivate::make(derivative_type, projection, A, B, h, centre_lon));
-            ASSERT(derivate);
+            const auto derivate = Derivate::make(derivative_type, projection, A, B, h, centre_lon);
 
             double dAdy = derivate->d(A).lat();
             double dBdy = derivate->d(B).lat();
@@ -288,8 +317,7 @@ private:
 
     for (auto [A, B] : segments) {
         if (!bounds.crossesDateLine()) {
-            std::unique_ptr<const Derivate> derivate(Derivate::make(derivative_type, projection, A, B, h, centre_lon));
-            ASSERT(derivate);
+            const auto derivate = Derivate::make(derivative_type, projection, A, B, h, centre_lon);
 
             double dAdx = derivate->d(A).lon();
             double dBdx = derivate->d(B).lon();
@@ -365,8 +393,8 @@ std::unique_ptr<BoundingBox> BoundingBox::make_from_spec(const Spec& spec) {
     }
 
     if (spec.has("area")) {
-        throw exception::SpecError("BoundingBox: 'area' expected [north,west,south,east] or 'north/west/south/east'",
-                                   Here());
+        throw exception::SpecError(
+            "BoundingBox: {area: [north, west, south, east]} or {area: north/west/south/east} expected", Here());
     }
 
     spec.get("north", n);
@@ -413,16 +441,28 @@ std::unique_ptr<BoundingBox> BoundingBox::make_from_projection(PointLonLat min, 
         throw exception::ProjectionError("BoundingBox: projection from (lon, lat) to (lon, lat) expected", Here());
     }
 
-    // (lon, lat) to the projection's target (lon, lat) as (x, y), by a copy of the projection
-    spec::Custom copy;
-    projection.fill_spec(copy);
-    if (!copy.has("type")) {
-        copy.set("type", projection.type());
+    std::unique_ptr<BoundingBox> after;
+
+    if (projection.identity()) {
+        // the factory builds an identity (e.g. a rotation of no effect) as the default projection, from (lon, lat) to
+        // (x, y), which doesn't compose as below
+        after = make_from_area(max.lat(), min.lon(), min.lat(), max.lon());
+    }
+    else {
+        // (lon, lat) to the projection's target (lon, lat) as (x, y), by a copy of the projection
+        spec::Custom copy;
+        projection.fill_spec(copy);
+        if (!copy.has("type")) {
+            copy.set("type", projection.type());
+        }
+
+        projection::Composer composer{ProjectionFactory::build(copy), new projection::EquidistantCylindrical};
+
+        // (x, y) are longitudes and latitudes, so x is periodic
+        after = make_bounding_box(PointXY{min.lon(), min.lat()}, PointXY{max.lon(), max.lat()}, composer, PRECISION_LL,
+                                  PRECISION_XY, PointLonLat::FULL_ANGLE);
     }
 
-    projection::Composer composer{ProjectionFactory::build(copy), new projection::EquidistantCylindrical};
-
-    auto after = make_from_projection(PointXY{min.lon(), min.lat()}, PointXY{max.lon(), max.lat()}, composer);
     if (after->periodic()) {
         return std::make_unique<BoundingBox>(after->north(), 0, after->south(), PointLonLat::FULL_ANGLE);
     }
@@ -441,15 +481,11 @@ std::unique_ptr<BoundingBox> BoundingBox::make_from_area(value_type n, value_typ
         s = SOUTH_POLE.lat();
     }
 
-    // normalise west in [min, min + 2 pi[, east in [west, west + 2 pi[ (periodic, as the constructor, if spanning 2 pi)
-    const auto min  = -PointLonLat::FLAT_ANGLE;
+    // west as given (e.g. the longitude of a first point, as encoded), east in [west, west + 2 pi[ (periodic, as the
+    // constructor, if spanning 2 pi)
     const auto same = is_approximately_equal(w, e);
     const auto periodic =
         !same && (e - w > PointLonLat::FULL_ANGLE || is_approximately_equal(e - w, PointLonLat::FULL_ANGLE));
-
-    w = is_approximately_equal(w, min) || is_approximately_equal(w, min + PointLonLat::FULL_ANGLE)
-            ? min
-            : PointLonLat::normalise_angle_to_minimum(w, min);
 
     auto a = PointLonLat::normalise_angle_to_minimum(e, w);
     e      = same ? w : periodic || is_approximately_equal(w, a) ? (w + PointLonLat::FULL_ANGLE) : a;
@@ -471,7 +507,9 @@ BoundingBox::BoundingBox(value_type n, value_type w, value_type s, value_type e)
                     : is_approx_ge(e - w, PointLonLat::FULL_ANGLE) ? w + PointLonLat::FULL_ANGLE
                                                                    : a;
 
-    ASSERT(south() <= north());
+    if (!(south() <= north())) {
+        throw exception::AreaError("BoundingBox: [north, west, south, east] expected, south <= north", Here());
+    }
     ASSERT(west() <= east());
 }
 
@@ -600,14 +638,19 @@ const std::string& BoundingBox::type() const {
 
 
 bool bounding_box_equal(const BoundingBox& a, const BoundingBox& b) {
-    const auto c = BoundingBox::make_from_area(a.north(), a.west(), a.south(), a.east());
-    ASSERT(c);
+    // longitudes in the same period (the west is as given, so -10 and 350 are the same)
+    auto west = [](const BoundingBox& x) {
+        const auto min = -PointLonLat::FLAT_ANGLE;
+        return is_approximately_equal(x.west(), min) || is_approximately_equal(x.west(), min + PointLonLat::FULL_ANGLE)
+                   ? min
+                   : PointLonLat::normalise_angle_to_minimum(x.west(), min);
+    };
 
-    const auto d = BoundingBox::make_from_area(b.north(), b.west(), b.south(), b.east());
-    ASSERT(c);
+    const auto wa = west(a);
+    const auto wb = west(b);
 
-    return is_approximately_equal(c->north(), d->north()) && is_approximately_equal(c->south(), d->south()) &&
-           is_approximately_equal(c->west(), d->west()) && is_approximately_equal(c->east(), d->east());
+    return is_approximately_equal(a.north(), b.north()) && is_approximately_equal(a.south(), b.south()) &&
+           is_approximately_equal(wa, wb) && is_approximately_equal(wa + a.east() - a.west(), wb + b.east() - b.west());
 }
 
 

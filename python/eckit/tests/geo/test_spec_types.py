@@ -4,6 +4,7 @@
 
 import array
 
+import numpy as np
 import pytest
 from eckit.geo._eckit_geo import _spec_str
 
@@ -11,7 +12,6 @@ from eckit.geo import Area
 from eckit.geo import Figure
 from eckit.geo import Grid
 
-np = pytest.importorskip("numpy")
 
 LATS = [10.0, 20.0, 60.0]
 LONS = [0.0, 10.0, 20.0]
@@ -54,13 +54,21 @@ def test_spec_str_no_python_tags():
     assert "numpy" not in s
 
 
+def test_spec_str_one_line():
+    # long values (such as PROJ strings) must not wrap, which eckit::geo's parser cannot read
+    proj = "+proj=lcc +lat_0=51.967 +lat_1=51.967 +lon_0=4.9 +R=6371229"
+    s = _spec_str(dict(x=[0, 120000, 2500], y=[0, 170000, 2500], projection=dict(type="proj", source=proj)))
+    assert "\n" not in s
+    assert roundtrip(dict(source=proj)) == dict(source=proj)
+
+
 def test_grid_unstructured_ll_numpy_arrays():
     reference = Grid(latitudes=LATS, longitudes=LONS)
 
     grid = Grid(latitudes=np.array(LATS), longitudes=np.array(LONS))
     assert grid.type == "unstructured_ll"
     assert grid.uid == reference.uid
-    assert grid.to_latlons() == (LATS, LONS)
+    np.testing.assert_array_equal(grid.latlons(), (LATS, LONS))
 
 
 def test_grid_unstructured_ll_numpy_dict_spec():
@@ -80,7 +88,7 @@ def test_grid_unstructured_ll_numpy_dtypes(dtype):
         latitudes=np.array(LATS, dtype=dtype),
         longitudes=np.array(LONS, dtype=dtype),
     )
-    assert grid.to_latlons() == (LATS, LONS)
+    np.testing.assert_array_equal(grid.latlons(), (LATS, LONS))
     assert grid.uid == Grid(latitudes=LATS, longitudes=LONS).uid
 
 

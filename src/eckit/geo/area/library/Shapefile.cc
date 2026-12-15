@@ -6,30 +6,31 @@
 
 #include <algorithm>
 #include <ostream>
+#include <utility>
 #include <vector>
 
 #include "shapefil.h"
 
+#include "eckit/cache/Download.h"
+#include "eckit/cache/Unzip.h"
+#include "eckit/geo/Area.h"
 #include "eckit/geo/Exceptions.h"
 #include "eckit/geo/LibEcKitGeo.h"
 #include "eckit/geo/Point.h"
 #include "eckit/geo/area/Polygon.h"
-#include "eckit/geo/cache/Download.h"
-#include "eckit/geo/cache/Unzip.h"
 #include "eckit/geo/polygon/Polygon.h"
 #include "eckit/log/JSON.h"
 #include "eckit/log/Log.h"
 #include "eckit/spec/Custom.h"
+#include "eckit/spec/Layered.h"
 #include "eckit/spec/Spec.h"
+#include "eckit/utils/SafeCasts.h"
 
 
 namespace eckit::geo::area::library {
 
 
-// PIMPL body: holds the shapelib-typed state so <shapefil.h> stays out of the
-// installed public header. Kept in the .cc so that the unique_ptr in the
-// Shapefile class only sees a complete Implementation type where its
-// destructor is instantiated (i.e. in ~Shapefile() below).
+// keeps <shapefil.h> out of the installed header
 struct Shapefile::Implementation {
     SHPInfo* shp = nullptr;
 };
@@ -41,16 +42,16 @@ namespace {
 PathName path_shp(const PathName& file) {
     if (file.extension() == ".zip") {
         // check for exactly one .shp file in the zip
-        if (auto list = cache::Unzip::list(file, true); std::count_if(list.begin(), list.end(), [](const auto& what) {
-                                                            return PathName(what).extension() == ".shp";
-                                                        }) != 1) {
+        if (auto list = eckit::cache::Unzip::list(file, true);
+            std::count_if(list.begin(), list.end(),
+                          [](const auto& what) { return PathName(what).extension() == ".shp"; }) != 1) {
             throw ReadError("Shapefile: found none/more than one .shp file(s) in '" + file + "', expecting one",
                             Here());
         }
 
-        static cache::Unzip unzip(LibEcKitGeo::cacheDir() + "/shapefile");
+        static eckit::cache::Unzip unzip(LibEcKitGeo::cacheRootsOfInputs("shapefile"));
 
-        auto dir = unzip.to_cached_path(file);
+        auto dir = unzip.toCachedPath(file);
 
         std::vector<PathName> files;
         std::vector<PathName> dirs;
@@ -82,19 +83,83 @@ PathName path_dbf(const PathName& file, const PathName& shp) {
 }
 
 
+PathName download(const std::string& url) {
+    static const eckit::cache::Download download(LibEcKitGeo::cacheRootsOfInputs("download"));
+
+    const auto u = LibEcKitGeo::url(url);
+    return download.toCachedPath(u, eckit::cache::Download::url_file_basename(u, false),
+                                 eckit::cache::Download::url_file_extension(u));
+}
+
+
+/// Polygons of a shapefile entity, specified by the shapefile (multiple rings have no polygon spec)
+class Entity final : public Polygon {
+public:
+
+    Entity(container_type&& rings, const spec::Custom& spec) : Polygon(std::move(rings)), spec_(spec.container()) {}
+    Entity(const Entity& other) : Polygon(other), spec_(other.spec_.container()) {}
+    explicit Entity(const Area::Spec& spec) : Entity(*std::unique_ptr<Entity>(make_from_spec(spec))) {}
+
+    const std::string& type() const override {
+        static const std::string type{"shapefile"};
+        return type;
+    }
+
+    [[nodiscard]] static Entity* make_from_spec(const Area::Spec& spec) {
+        if (!spec.has("name") && !spec.has("index")) {
+            throw exception::AreaError("Shapefile: 'name' (with 'name_field') or 'index' expected", Here());
+        }
+
+        // a registered library (see shapefile.yaml) provides the shapefile, overridable by the spec
+        std::unique_ptr<spec::Layered> layered;
+        if (spec.has("library")) {
+            layered = std::make_unique<spec::Layered>(spec);
+            layered->push_back(AreaFactory::library(spec.get_string("library")));
+        }
+
+        const Shapefile shapefile(layered ? *layered : spec);
+        auto* area = spec.has("name") ? shapefile.make_area_from_name(spec.get_string("name"))
+                                      : shapefile.make_area(spec.get_unsigned("index"));
+
+        auto* entity = dynamic_cast<Entity*>(area);
+        ASSERT(entity != nullptr);
+        return entity;
+    }
+
+private:
+
+    void fill_spec(spec::Custom& custom) const override { custom.set(spec_); }
+
+    const spec::Custom spec_;
+};
+
+
+const AreaRegisterType<Entity> AREATYPE("shapefile");
+
+
 }  // namespace
 
 
 Shapefile::Shapefile(const spec::Spec& spec) :
-    Shapefile(path_shp(spec.get_string(spec.has("shp") ? "shp" : "file")),
-              spec.has("dbf") ? spec.get_string("dbf") : "",
-              spec.has("name_field") ? spec.get_string("name_field") : "") {}
+    Shapefile(spec.has("url") ? download(spec.get_string("url"))
+                              : PathName{spec.get_string(spec.has("shp") ? "shp" : "file")},
+              spec.get_string("dbf", ""), spec.get_string("name_field", "")) {
+    if (spec.has("url")) {
+        url_ = spec.get_string("url");
+    }
+
+    if (spec.has("library")) {
+        library_ = spec.get_string("library");
+    }
+}
 
 
 Shapefile::Shapefile(const PathName& file) : Shapefile(file, "") {}
 
 
 Shapefile::Shapefile(const PathName& shp, const PathName& dbf, const std::string& name) :
+    file_(shp.realName()),
+    dbf_(dbf),
     shpPath_(path_shp(shp)),
     dbfPath_(path_dbf(dbf, shpPath_)),
     impl_(std::make_unique<Implementation>()),
@@ -119,7 +184,6 @@ Shapefile::Shapefile(const PathName& shp, const PathName& dbf, const std::string
             throw CantOpenFile(shpPath_ + " (as .dbf)", Here());
         }
 
-        // find named field index
         std::map<std::string, int> to_index;
 
         char fieldName[12];
@@ -129,9 +193,11 @@ Shapefile::Shapefile(const PathName& shp, const PathName& dbf, const std::string
                 if (name == fieldName) {
                     name_ = name;
 
-                    // map entities names (they have to be unique)
+                    // map entities names (ambiguous if not unique)
                     for (int e = 0; e < nEntities_; ++e) {
-                        ASSERT(to_entity.emplace(DBFReadStringAttribute(dbf, e, i), e).second);
+                        if (auto [it, unique] = to_entity.emplace(DBFReadStringAttribute(dbf, e, i), e); !unique) {
+                            it->second = -1;
+                        }
                     }
 
                     break;
@@ -154,20 +220,16 @@ Shapefile::~Shapefile() {
 
 
 Shapefile* Shapefile::make_from_url(const std::string& url) {
-    static cache::Download download(PathName{LibEcKitGeo::cacheDir()} / "shapefile" /
-                                    std::to_string(cache::Download::version()));
-
-    return new Shapefile(download.to_cached_path(url, cache::Download::url_file_basename(url, false),
-                                                 cache::Download::url_file_extension(url)));
+    return new Shapefile(spec::Custom{{"url", url}});
 }
 
 
 void Shapefile::fill_spec(spec::Custom& custom) const {
     custom.set("type", "shapefile");
     custom.set("shp", shpPath_);
-    custom.set("shp", dbfPath_);
+    custom.set("dbf", dbfPath_);
     if (!name_.empty()) {
-        custom.set("field", name_);
+        custom.set("name_field", name_);
     }
 }
 
@@ -196,13 +258,41 @@ std::ostream& Shapefile::list(std::ostream& out) const {
 
 
 Area* Shapefile::make_area_from_name(const std::string& name) const {
-    ASSERT(!name_.empty() && !name.empty());
+    if (name_.empty()) {
+        throw exception::AreaError("Shapefile: areas by 'name' require 'name_field'", Here());
+    }
 
-    return make_area(to_entity.at(name));
+    auto it = to_entity.find(name);
+    if (it == to_entity.end()) {
+        throw exception::AreaError("Shapefile: '" + name + "' not found (in field '" + name_ + "')", Here());
+    }
+
+    if (it->second < 0) {
+        throw exception::AreaError("Shapefile: '" + name + "' not unique (in field '" + name_ + "')", Here());
+    }
+
+    return make_area(into_unsigned(it->second), name);
+}
+
+
+size_t Shapefile::size() const {
+    return into_unsigned(nEntities_);
 }
 
 
 Area* Shapefile::make_area(size_t entity) const {
+    auto it = std::find_if(to_entity.begin(), to_entity.end(),
+                           [entity](const auto& kv) { return into_unsigned(kv.second) == entity; });
+    return make_area(entity, it != to_entity.end() ? it->first : "");
+}
+
+
+Area* Shapefile::make_area(size_t entity, const std::string& name) const {
+    if (entity >= size()) {
+        throw exception::AreaError(
+            "Shapefile: index " + std::to_string(entity) + " out of range [0, " + std::to_string(size()) + ")", Here());
+    }
+
     struct Object : std::unique_ptr<SHPObject, decltype(&SHPDestroyObject)> {
         explicit Object(SHPObject* ptr) : unique_ptr{ptr, SHPDestroyObject} { ASSERT(operator bool()); }
     };
@@ -237,20 +327,32 @@ Area* Shapefile::make_area(size_t entity) const {
         }
     }
 
-    return new area::Polygon(parts);
-}
-
-
-#if 0
-class AreaLibrary {
-public:
-    void add_library(const std::string& lib, const Value& value) {
-        std::unique_ptr<spec::Custom> spec(spec::Custom::make_from_value(value));
-
-        emplace(lib, ShapefileURL{LibEcKitGeo::url(spec->get_string("url"))});
+    // the entity, by name if possible
+    spec::Custom spec{{"type", "shapefile"}};
+    if (!library_.empty()) {
+        spec.set("library", library_);
     }
-};
-#endif
+    else if (url_.empty()) {
+        spec.set("file", file_.asString());
+    }
+    else {
+        spec.set("url", url_);
+    }
+
+    if (library_.empty() && !dbf_.asString().empty()) {
+        spec.set("dbf", dbf_.asString());
+    }
+
+    if (!name.empty()) {
+        spec.set("name_field", name_);
+        spec.set("name", name);
+    }
+    else {
+        spec.set("index", entity);
+    }
+
+    return new Entity(std::move(parts), spec);
+}
 
 
 }  // namespace eckit::geo::area::library

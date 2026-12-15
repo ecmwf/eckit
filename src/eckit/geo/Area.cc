@@ -7,7 +7,6 @@
 #include <map>
 #include <memory>
 #include <ostream>
-#include <string>
 
 #include "eckit/geo/Exceptions.h"
 #include "eckit/geo/area/BoundingBox.h"
@@ -16,6 +15,7 @@
 #include "eckit/log/Log.h"
 #include "eckit/parser/YAMLParser.h"
 #include "eckit/spec/Layered.h"
+#include "eckit/utils/MD5.h"
 
 
 namespace eckit::geo {
@@ -24,10 +24,8 @@ namespace eckit::geo {
 namespace {
 
 
-class lock_type {
-    inline static util::recursive_mutex MUTEX;
-    util::lock_guard<util::recursive_mutex> lock_guard_{MUTEX};
-};
+struct lock_tag;  // of this file's mutex
+using lock_type = util::lock_type<lock_tag>;
 
 
 std::map<std::string, std::unique_ptr<Area::Spec>>& libraries() {
@@ -40,6 +38,8 @@ std::map<std::string, std::unique_ptr<Area::Spec>>& libraries() {
 
 
 const Area::Spec& Area::spec() const {
+    lock_type lock;
+
     if (!spec_) {
         spec_ = std::make_shared<spec::Custom>();
 
@@ -53,6 +53,33 @@ const Area::Spec& Area::spec() const {
     }
 
     return *spec_;
+}
+
+
+std::string Area::uid() const {
+    return MD5{spec_str()}.digest();
+}
+
+
+void Area::fill_grid_spec(spec::Custom& custom) const {
+    if (is_default()) {
+        return;
+    }
+
+    spec::Custom area_spec;
+    fill_spec(area_spec);
+
+    if (area_spec.only(className())) {
+        custom.set(area_spec);
+        return;
+    }
+
+    custom.set(className(), area_spec);
+}
+
+
+bool Area::is_default() const {
+    return *this == area_default();
 }
 
 
@@ -100,37 +127,34 @@ Area::Spec* AreaFactory::make_spec(const Area::Spec& spec) {
     lock_type lock;
     share::Area::instance();
 
-    auto* cfg = new spec::Layered(spec);
-    ASSERT(cfg != nullptr);
-
+    auto cfg = std::make_unique<spec::Layered>(spec);
 
     // hardcoded, interpreted options (contributing to areaspec)
-
-    auto back = std::make_unique<spec::Custom>();
-
     cfg->push_back(new spec::Custom{{"type", "bounding_box"}});
 
-    // if (cfg->has("north") || cfg->has("east") || cfg->has("south") || cfg->has("west")) {
-    //     // back->set("type", "reduced_gg");
-    // }
-
-    // if (std::vector<double> area; cfg->get("area", area) && area.size() == 4) {
-    //     back->set("type", "regular_ll");
-    // }
-
-    if (!back->empty()) {
-        cfg->push_back(back.release());
-    }
-
-    return cfg;
+    return cfg.release();
 }
 
 
 void AreaFactory::add_library(const std::string& lib, Area::Spec* spec) {
     lock_type lock;
+
+    libraries()[lib].reset(spec);
+}
+
+
+spec::Custom* AreaFactory::library(const std::string& lib) {
+    lock_type lock;
     share::Area::instance();
 
-    libraries().emplace(lib, spec);
+    auto it = libraries().find(lib);
+    if (it == libraries().end()) {
+        throw exception::AreaError("AreaFactory: unknown area library '" + lib + "'", Here());
+    }
+
+    const auto* custom = dynamic_cast<const spec::Custom*>(it->second.get());
+    ASSERT(custom != nullptr);
+    return new spec::Custom(custom->container());
 }
 
 

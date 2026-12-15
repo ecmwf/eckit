@@ -6,26 +6,17 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdlib>
 #include <limits>
-#include <map>
-#include <memory>
-#include <set>
-#include <utility>
-#include <vector>
 
 #include <proj.h>
 
 #include "eckit/geo/Exceptions.h"
 #include "eckit/geo/Figure.h"
-#include "eckit/geo/Point.h"
-#include "eckit/spec/Custom.h"
+#include "eckit/geo/util.h"
+#include "eckit/geo/util/mutex.h"
 
 
 namespace eckit::geo::projection {
-
-
-static ProjectionRegisterType<PROJ> PROJECTION("proj");
 
 
 namespace {
@@ -33,6 +24,11 @@ namespace {
 
 PJ_AREA* AREA       = nullptr;
 PJ_CONTEXT* CONTEXT = nullptr;
+
+
+// PROJ objects share the context, which isn't thread-safe
+struct lock_tag;  // of this file's mutex
+using lock_type = util::lock_type<lock_tag>;
 
 
 PJ_CONTEXT* ctx() {
@@ -55,8 +51,16 @@ void proj_reset() {
 }
 
 
-struct pj_t : std::unique_ptr<PJ, decltype(&proj_destroy)> {
-    explicit pj_t(element_type* ptr) : unique_ptr(ptr, &proj_destroy) {
+struct pj_destroy {
+    void operator()(PJ* ptr) const {
+        lock_type lock;
+        proj_destroy(ptr);
+    }
+};
+
+
+struct pj_t : std::unique_ptr<PJ, pj_destroy> {
+    explicit pj_t(element_type* ptr) : unique_ptr(ptr) {
         if (!operator bool()) {
             // common errors are "proj.db not found" or "invalid CRS string"
             const auto err = proj_context_errno(ctx());
@@ -93,7 +97,13 @@ struct LonLat final : Convert {
         return proj_coord(q.lon(), q.lat(), 0, 0);
     }
 
-    Point to_point(const PJ_COORD& c) const final { return PointLonLat::make(c.enu.e, c.enu.n, lon_minimum_); }
+    Point to_point(const PJ_COORD& c) const final {
+        // PROJ failing (e.g. outside of the projection domain) gives HUGE_VAL
+        if (!std::isfinite(c.enu.e) || !std::isfinite(c.enu.n)) {
+            throw exception::ProjectionError("PROJ: point outside of the projection domain", Here());
+        }
+        return PointLonLat::make(c.enu.e, c.enu.n, lon_minimum_);
+    }
 
     Point point() const final { return PointLonLat{}; }
     size_t dims() const final { return PointLonLat::DIMS; }
@@ -142,6 +152,8 @@ struct XYZ final : Convert {
 
 
 Figure* make_figure(const std::string& proj_str) {
+    lock_type lock;
+
     pj_t identity(proj_create_crs_to_crs(ctx(), proj_str.c_str(), proj_str.c_str(), area()));
 
     pj_t crs(proj_get_target_crs(ctx(), identity.get()));
@@ -157,6 +169,16 @@ Figure* make_figure(const std::string& proj_str) {
 }
 
 
+std::string spec_source(const Projection::Spec& spec) {
+    return spec.get_string("source", PROJ::proj_default());
+}
+
+
+std::string spec_target(const Projection::Spec& spec) {
+    return spec.get_string("target", spec.get_string("proj", PROJ::proj_default()));
+}
+
+
 }  // namespace
 
 
@@ -169,10 +191,12 @@ struct PROJ::Implementation {
     }
 
     inline Point fwd(const Point& p) const {
+        lock_type lock;
         return target_->to_point(proj_trans(proj_.get(), PJ_FWD, source_->to_coord(p)));
     }
 
     inline Point inv(const Point& p) const {
+        lock_type lock;
         return source_->to_point(proj_trans(proj_.get(), PJ_INV, target_->to_coord(p)));
     }
 
@@ -193,8 +217,11 @@ struct PROJ::Implementation {
         }
 
         constexpr auto stride = sizeof(double);
-        proj_trans_generic(proj_.get(), direction, c[0].data(), stride, n, c[1].data(), stride, n,
-                           m == 3 ? c[2].data() : nullptr, stride, m == 3 ? n : 0, nullptr, 0, 0);
+        {
+            lock_type lock;
+            proj_trans_generic(proj_.get(), direction, c[0].data(), stride, n, c[1].data(), stride, n,
+                               m == 3 ? c[2].data() : nullptr, stride, m == 3 ? n : 0, nullptr, 0, 0);
+        }
 
         c.resize(to.dims());
 
@@ -223,9 +250,11 @@ private:
 
 
 PROJ::PROJ(const std::string& source, const std::string& target, double lon_minimum) :
-    Projection(make_figure(target)), source_(source), target_(target) {
+    Projection(make_figure(target)), source_(source), target_(target), lon_minimum_(lon_minimum) {
     ASSERT(!source_.empty());
     ASSERT(!target_.empty());
+
+    lock_type lock;
 
     auto make_convert = [lon_minimum](const std::string& string) -> Convert* {
         pj_t identity(proj_create_crs_to_crs(ctx(), string.c_str(), string.c_str(), area()));
@@ -243,7 +272,6 @@ PROJ::PROJ(const std::string& source, const std::string& target, double lon_mini
                                                           : NOTIMP;
     };
 
-    // projection, normalised
     pj_t p(proj_create_crs_to_crs(ctx(), source_.c_str(), target_.c_str(), area()));
     p.reset(proj_normalize_for_visualization(ctx(), p.release()));
 
@@ -252,8 +280,11 @@ PROJ::PROJ(const std::string& source, const std::string& target, double lon_mini
 }
 
 
-PROJ::PROJ(const Spec& spec) :
-    PROJ(spec.get_string("source", proj_default()), spec.get_string("target", spec.get_string("proj", proj_default())),
+PROJ::PROJ(const Spec& spec) : PROJ(spec, spec.get_bool("reverse", false)) {}
+
+
+PROJ::PROJ(const Spec& spec, bool reverse) :
+    PROJ(reverse ? spec_target(spec) : spec_source(spec), reverse ? spec_source(spec) : spec_target(spec),
          spec.get_double("lon_minimum", 0)) {}
 
 
@@ -288,60 +319,15 @@ std::vector<std::vector<double>> PROJ::inv_vector(const std::vector<double>& v1,
 }
 
 
-std::string PROJ::proj_str(const spec::Custom& custom) {
-    using key_value_type = std::pair<std::string, std::string>;
-
-    // key "proj" comes first in string, then the others (sorted)
-    struct key_value_compare {
-        bool operator()(const key_value_type& a, const key_value_type& b) const {
-            if (a.first != b.first && (a.first == "proj" || b.first == "proj")) {
-                return a.first == "proj";
-            }
-            return a < b;
-        };
-    };
-
-    static const std::map<std::string, std::string> KEYS{
-        {"type", "proj"},
-    };
-
-    static const std::map<std::string, std::string> VALUES{
-        {"mercator", "merc"},
-        {"reverse_mercator", "merc"},
-    };
-
-    auto rename = [](const std::map<std::string, std::string>& map, const std::string& key) {
-        const auto it = map.find(key);
-        return it != map.end() ? it->second : key;
-    };
-
-    std::set<key_value_type, key_value_compare> set;
-    for (const auto& [k, v] : custom.container()) {
-        if (FigureFactory::keys().count(k) == 0) {
-            set.emplace(rename(KEYS, k), rename(VALUES, to_string(v)));
-        }
-    }
-
-    std::string str;
-    for (const auto& [key, value] : set) {
-        str += "+" + key + "=" + value + " ";
-    }
-
-    // figure comes last in string (default figure if not specified)
-    std::unique_ptr<const Figure> figure(FigureFactory::build(custom));
-    ASSERT(figure);
-
-    return str + figure->proj_str();
-}
-
-
-const std::string& PROJ::proj_default() {
-    static const std::string DEFAULT = "EPSG:4326";  // WGS84, latitude/longitude coordinate system
-    return DEFAULT;
+void PROJ::register_type() {
+    static const std::unique_ptr<ProjectionRegisterType<PROJ>> REGISTER(
+        projdb_is_available() ? new ProjectionRegisterType<PROJ>("proj", true) : nullptr);
 }
 
 
 bool PROJ::projdb_is_available() {
+    lock_type lock;
+
     struct MuteLog {
         MuteLog() : previous_(proj_log_level(ctx(), PJ_LOG_NONE)) {}
         ~MuteLog() { proj_log_level(ctx(), previous_); }
@@ -350,13 +336,15 @@ bool PROJ::projdb_is_available() {
 
     // Note: not using pj_t, which throws on failure (failure is a possible outcome)
     std::unique_ptr<pj_t::element_type, pj_t::deleter_type> crs(
-        proj_create_from_database(ctx(), "EPSG", "4326", PJ_CATEGORY_CRS, 0, nullptr), &proj_destroy);
+        proj_create_from_database(ctx(), "EPSG", "4326", PJ_CATEGORY_CRS, 0, nullptr));
 
     return static_cast<bool>(crs);
 }
 
 
 void PROJ::projdb_set_search_paths(const std::string& db_path, const std::vector<std::string>& search_paths) {
+    lock_type lock;
+
     // Recreate context so the new paths takes effect (an already-open database is reset)
     proj_reset();
 
@@ -377,6 +365,8 @@ void PROJ::projdb_set_search_paths(const std::string& db_path, const std::vector
 
 
 void PROJ::projdb_reset() {
+    lock_type lock;
+
     // a fresh context re-resolves the database from the environment / compiled-in defaults.
     proj_reset();
 }
@@ -389,6 +379,9 @@ void PROJ::fill_spec(spec::Custom& custom) const {
     }
     if (target_ != proj_default()) {
         custom.set("target", target_);
+    }
+    if (lon_minimum_ != 0.) {
+        custom.set("lon_minimum", lon_minimum_);
     }
 }
 

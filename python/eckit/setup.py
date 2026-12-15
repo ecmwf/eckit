@@ -12,6 +12,7 @@ with open("VERSION", "r") as fVersion:
     version = fVersion.readlines()[0].strip()
 install_requires = [
     "findlibs>=0.1.2",
+    "numpy",
     "pyyaml",
     "requests",
 ]

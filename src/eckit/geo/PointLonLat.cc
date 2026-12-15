@@ -22,16 +22,36 @@ namespace eckit::geo {
 PointLonLat::value_type PointLonLat::normalise_angle_to_minimum(value_type a, value_type minimum) {
     const auto modulus = [](auto a) { return a - FULL_ANGLE * std::floor(a / FULL_ANGLE); };
 
+    // not finite (e.g. NaN from a failed projection): as is, rather than a number
+    if (!std::isfinite(a)) {
+        return a;
+    }
+
     auto diff = a - minimum;
-    return 0. <= diff && diff < FULL_ANGLE ? a : (modulus(diff) + minimum);
+    if (0. <= diff && diff < FULL_ANGLE) {
+        return a;
+    }
+
+    auto mod = modulus(diff);
+    return (mod < FULL_ANGLE ? mod : 0.) + minimum;
 }
 
 
 PointLonLat::value_type PointLonLat::normalise_angle_to_maximum(value_type a, value_type maximum) {
     const auto modulus = [](auto a) { return a - FULL_ANGLE * std::ceil(a / FULL_ANGLE); };
 
+    // not finite (e.g. NaN from a failed projection): as is, rather than a number
+    if (!std::isfinite(a)) {
+        return a;
+    }
+
     auto diff = a - maximum;
-    return -FULL_ANGLE < diff && diff <= 0. ? a : (modulus(diff) + maximum);
+    if (-FULL_ANGLE < diff && diff <= 0.) {
+        return a;
+    }
+
+    auto mod = modulus(diff);
+    return (-FULL_ANGLE < mod ? mod : 0.) + maximum;
 }
 
 
@@ -87,7 +107,7 @@ PointLonLat PointLonLat::make_from_spec(const spec::Spec& spec, const std::strin
         return {v[0], v[1]};
     }
 
-    throw exception::SpecError("PointLonLat::make_from_spec: '" + name + "' expected [lon, lat] values", Here());
+    throw exception::SpecError("PointLonLat: {" + name + ": [lon, lat]} expected", Here());
 }
 
 
@@ -108,7 +128,7 @@ PointLonLat PointLonLat::componentsMax(const PointLonLat& p, const PointLonLat& 
 
 bool points_equal(const PointLonLat& a, const PointLonLat& b, PointLonLat::value_type eps) {
     const auto c = PointLonLat::make(a.lon(), a.lat(), 0., eps);
-    const auto d = PointLonLat::make(b.lon(), b.lat(), 0., eps);
+    const auto d = PointLonLat::make(b.lon(), b.lat(), c.lon() - PointLonLat::FLAT_ANGLE, eps);
     return types::is_approximately_equal(c.lon(), d.lon(), eps) && types::is_approximately_equal(c.lat(), d.lat(), eps);
 }
 

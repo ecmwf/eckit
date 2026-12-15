@@ -7,7 +7,6 @@
 #include <cmath>
 
 #include "eckit/geo/Exceptions.h"
-#include "eckit/geo/Figure.h"
 #include "eckit/geo/util.h"
 #include "eckit/spec/Custom.h"
 #include "eckit/types/FloatCompare.h"
@@ -26,8 +25,11 @@ EquidistantCylindrical::EquidistantCylindrical(const Spec& spec) :
 
 EquidistantCylindrical::EquidistantCylindrical(double lat_ts, double lat_0, Figure* fig) :
     Projection(fig), lat_ts_(types::is_approximately_equal(lat_ts, 0., PointLonLat::EPS) ? 0. : lat_ts), lat_0_(lat_0) {
+    if (!(std::abs(lat_ts_) < PointLonLat::RIGHT_ANGLE)) {
+        throw exception::ProjectionError("EquidistantCylindrical: {lat_ts: ...} in ]-90, 90[ expected", Here());
+    }
+
     auto cos_lat_ts = std::cos(util::DEGREE_TO_RADIAN * lat_ts_);
-    ASSERT(!types::is_approximately_equal(0., cos_lat_ts));
 
     struct General final : Implementation {
         explicit General(double cos_lat_ts, double lat_0) :
@@ -59,8 +61,9 @@ const std::string& EquidistantCylindrical::type() const {
 
 
 void EquidistantCylindrical::fill_spec(spec::Custom& custom) const {
-    // this is the default projection so spec is only set with non-default parameters
-    // NOTE: the figure is deliberately not set here, Grid::fill_spec is its single emitter
+    Projection::fill_spec(custom);
+
+    // this is the default projection so its type is only set with non-default parameters
     if (auto set_lat_ts = !types::is_approximately_equal(lat_ts_, 0., PointLonLat::EPS),
         set_lat_0       = !types::is_approximately_equal(lat_0_, 0., PointLonLat::EPS);
         set_lat_ts || set_lat_0) {

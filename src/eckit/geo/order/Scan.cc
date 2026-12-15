@@ -5,7 +5,6 @@
 #include "eckit/geo/order/Scan.h"
 
 #include <algorithm>
-#include <numeric>
 #include <vector>
 
 #include "eckit/geo/Exceptions.h"
@@ -38,14 +37,11 @@ static const std::vector<Scan::order_type> MODES{
 };
 
 
-Scan::Scan(const order_type& order) : order_(order) {
+Scan::Scan(const order_type& order, mode_t) : order_(order.empty() ? order_default() : order) {
     if (std::count(MODES.begin(), MODES.end(), order_) != 1) {
         throw exception::OrderError("Scan invalid order: '" + order_ + "'", Here());
     }
 }
-
-
-Scan::Scan(const Spec& spec) : Scan(spec.get_string("order", order_default())) {}
 
 
 bool Scan::is_scan_i_then_j() const {
@@ -71,39 +67,6 @@ bool Scan::is_scan_alternating() const {
 
 const Scan::order_type& Scan::order_default() {
     return IPOS_JNEG;
-}
-
-
-Scan::renumber_type Scan::reorder(const order_type& to, size_t ni, size_t nj) const {
-    ASSERT(0 < ni && 0 < nj);
-
-    if (to == order_) {
-        // no reordering
-        renumber_type ren(ni * nj);
-        std::iota(ren.begin(), ren.end(), 0);
-        return ren;
-    }
-
-    // TODO regular grid reordering
-    NOTIMP;
-}
-
-
-Scan::renumber_type Scan::reorder(const order_type& to, const pl_type& pl) const {
-    ASSERT(2 <= pl.size());
-    ASSERT(std::all_of(pl.begin(), pl.end(), [](auto n) { return 2 <= n; }));
-
-    if (to == order_) {
-        // no reordering
-        auto size = static_cast<size_t>(std::accumulate(pl.begin(), pl.end(), static_cast<pl_type::value_type>(0)));
-
-        renumber_type ren(size);
-        std::iota(ren.begin(), ren.end(), 0);
-        return ren;
-    }
-
-    // TODO reduced grid reordering
-    NOTIMP;
 }
 
 

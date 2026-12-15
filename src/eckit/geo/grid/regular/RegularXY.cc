@@ -4,95 +4,154 @@
 
 #include "eckit/geo/grid/regular/RegularXY.h"
 
-#include <cmath>
-#include <cstdlib>
+#include <tuple>
+#include <utility>
+#include <variant>
 #include <vector>
 
 #include "eckit/geo/Exceptions.h"
 #include "eckit/geo/Grid.h"
-#include "eckit/geo/Point.h"
-#include "eckit/geo/Projection.h"
+#include "eckit/geo/PointLonLat.h"
 #include "eckit/geo/area/BoundingBox.h"
-#include "eckit/geo/iterator/Regular.h"
-#include "eckit/geo/order/Scan.h"
+#include "eckit/geo/area/BoundingBoxXY.h"
+#include "eckit/geo/order/RegularScan.h"
 #include "eckit/spec/Custom.h"
 #include "eckit/types/FloatCompare.h"
 
 namespace eckit::geo::grid::regular {
 
 
-RegularXY::Increments::Increments(value_type dx, value_type dy) : array{dx, dy} {
-    if (dx < 0 || dy < 0) {
-        throw exception::SpecError("'grid' = ['dx', 'dy'] must be positive", Here());
+namespace {
+
+
+using RangeXY = RegularXY::RangeXY;
+using Spec    = RegularXY::Spec;
+
+
+/// From x (or y), or as a bounding box: from grid: [dx, dy], bounding_box_xy and order
+RangeXY range_from_spec(const Spec& spec, const std::string& key) {
+    if (spec.has(key)) {
+        return RangeXY::make_from_spec(spec, key);
     }
+
+    std::vector<double> grid;
+    if (!spec.get("grid", grid) || grid.size() != 2 || !types::is_strictly_greater(grid[0], 0.) ||
+        !types::is_strictly_greater(grid[1], 0.)) {
+        throw exception::SpecError(
+            "RegularXY: {x: [start, stop, step], y: [start, stop, step]} or {grid: [dx, dy]} (positive) expected",
+            Here());
+    }
+
+    const area::BoundingBoxXY bbox(spec);
+    const order::RegularScan scan(spec);
+
+    const auto [min, max, step, positive] =
+        key == "x" ? std::tuple{bbox.min_x(), bbox.max_x(), grid[0], scan.is_scan_i_positive()}
+                   : std::tuple{bbox.min_y(), bbox.max_y(), grid[1], scan.is_scan_j_positive()};
+
+    return positive ? RangeXY{min, max, step} : RangeXY{max, min, -step};
 }
 
 
-bool RegularXY::Increments::operator==(const Increments& other) const {
-    return types::is_approximately_equal(dx(), other.dx()) && types::is_approximately_equal(dy(), other.dy());
+/// False easting and northing: false_xy: [x, y] (by default [0, 0], e.g. of a projection with its own), or so the
+/// false origin (x, y) = (0, 0) is at false_lonlat: [lon, lat], by the projection
+PointXY false_from_spec(const Spec& spec) {
+    const std::vector<std::string> keys{"false", "false_x", "false_y"};
+    for (const std::string& key : keys) {
+        if (spec.has(key)) {
+            throw exception::SpecError("RegularXY: {false_xy: [x, y]} expected (not '" + key + "')", Here());
+        }
+    }
+
+    const auto xy = spec.has("false_xy");
+    const auto ll = spec.has("false_lonlat");
+
+    if (!xy && !ll) {
+        return {};
+    }
+
+    if (xy && !ll) {
+        if (std::vector<double> f; spec.get("false_xy", f) && f.size() == 2) {
+            return {f[0], f[1]};
+        }
+    }
+    else if (!xy && spec.has("projection")) {
+        const std::unique_ptr<const Projection> projection(ProjectionFactory::build(spec));
+        if (projection->source_point_coordinates() != geo::point_coordinates<PointXY>() ||
+            projection->target_point_coordinates() != geo::point_coordinates<PointLonLat>()) {
+            throw exception::SpecError(
+                "RegularXY: 'projection' from (x, y) to (lon, lat) expected (e.g. with reverse: true)", Here());
+        }
+
+        // the false origin less the false easting/northing is the projected false_lonlat
+        return -std::get<PointXY>(projection->inv(PointLonLat::make_from_spec(spec, "false_lonlat")));
+    }
+
+    throw exception::SpecError(
+        "RegularXY: {false_xy: [x, y]} or {false_lonlat: [lon, lat], projection: {...}} expected", Here());
 }
 
 
-RegularXY::Increments RegularXY::Increments::make_from_spec(const Spec& spec) {
-    std::vector<RegularXY::Increments::value_type> grid(2);
-
-    if (spec.get("dx", grid[0]) && spec.get("dy", grid[1])) {
-        return {grid[0], grid[1]};
-    }
-
-    if (spec.get("grid", grid) && grid.size() == 2) {
-        return {grid[0], grid[1]};
-    }
-
-    throw exception::SpecError("'grid' = ['dx', 'dy'] expected", Here());
+std::vector<double> range_spec(const range::RegularXY& range) {
+    return {range.a(), range.b(), range.inc()};
 }
 
 
-RegularXY::RangeXY::RangeXY(double start, double stop_included, double step) :
-    RegularXY{step, start,
-              stop_included +
-                  [](double step) {
-                      return types::is_strictly_greater(step, 0.)   ? PointXY::EPS
-                             : types::is_strictly_greater(0., step) ? -PointXY::EPS
-                                                                    : 0;
-                  }(step),
-              start} {}
+}  // namespace
+
+
+RegularXY::RangeXY::RangeXY(double start, double stop_included, double step) : RegularXY{step, start, stop_included} {}
 
 
 RegularXY::RangeXY RegularXY::RangeXY::make_from_spec(const Spec& spec, const std::string& key) {
-    if (std::vector<double> r(3);
-        (spec.get(key + "_start", r[0]) && spec.get(key + "_stop", r[1]) && spec.get(key + "_step", r[2])) ||
-        (spec.get(key, r) && r.size() == 3)) {
+    if (std::vector<double> r; spec.get(key, r) && r.size() == 3) {
         return RangeXY{r[0], r[1], r[2]};
     }
 
-    throw exception::SpecError("'" + key + "' = ['start', 'stop', 'step'] expected", Here());
+    throw exception::SpecError("RegularXY: {" + key + ": [start, stop, step]} expected", Here());
 }
 
 
 RegularXY::RegularXY(const Spec& spec) :
-    RegularXY(Increments::make_from_spec(spec), BoundingBoxXY(spec), order::Scan{spec},
-              ProjectionFactory::build(spec)) {}
-
-
-RegularXY::RegularXY(const Increments& inc, BoundingBoxXY bbox, order::Scan s, const Projection* p) :
-    Regular(s, p),
-    // NOTE: the range references its own first value, so the grid isn't snapped to multiples of the increment
-    x_(s.is_scan_i_positive() ? inc.dx() : -inc.dx(), s.is_scan_i_positive() ? bbox.min_x() : bbox.max_x(),
-       s.is_scan_i_positive() ? bbox.max_x() : bbox.min_x(), s.is_scan_i_positive() ? bbox.min_x() : bbox.max_x()),
-    y_(s.is_scan_j_positive() ? inc.dy() : -inc.dy(), s.is_scan_j_positive() ? bbox.min_y() : bbox.max_y(),
-       s.is_scan_j_positive() ? bbox.max_y() : bbox.min_y(), s.is_scan_j_positive() ? bbox.min_y() : bbox.max_y()) {
-    ASSERT(!empty());
+    RegularXY(range_from_spec(spec, "x"), range_from_spec(spec, "y"),
+              spec.has("projection") ? projection_from_spec(spec) : nullptr, false_from_spec(spec)) {
+    // the order is as the directions of x and y, and can scan j first
+    if (spec.has("order")) {
+        order::RegularScan s(spec);
+        if (s.is_scan_i_positive() != scan().is_scan_i_positive() ||
+            s.is_scan_j_positive() != scan().is_scan_j_positive()) {
+            throw exception::SpecError("RegularXY: 'order' and the directions of 'x' and 'y' differ", Here());
+        }
+        scan(s);
+    }
 }
 
 
-RegularXY::RegularXY(const RangeXY& x, const RangeXY& y, const Projection* p) :
-    Regular(order::Scan("i" + std::string(x.b() - x.a() < 0 ? "-" : "+") +  //
-                        "j" + std::string(y.b() - y.a() < 0 ? "-" : "+")),
-            p),
+RegularXY::RegularXY(const RangeXY& x, const RangeXY& y, std::unique_ptr<const Projection> p, const PointXY& false_xy) :
+    RegularXY(x, y, p != nullptr, std::move(p), false_xy) {}
+
+
+RegularXY::RegularXY(const RangeXY& x, const RangeXY& y, bool projected, std::unique_ptr<const Projection>&& p,
+                     const PointXY& false_xy) :
+    Regular(
+        order::RegularScan("i" + std::string(x.b() < x.a() ? "-" : "+") + "j" + std::string(y.b() < y.a() ? "-" : "+")),
+        std::move(p)),
     x_(x),
-    y_(y) {
-    ASSERT(!empty());
+    y_(y),
+    false_(false_xy),
+    projected_(projected) {
+    if (empty()) {
+        throw exception::GridError("RegularXY: no points", Here());
+    }
+
+    if (projected_ && projection().source_point_coordinates() != geo::point_coordinates<PointXY>()) {
+        throw exception::SpecError("RegularXY: 'projection' from (x, y) expected (e.g. with reverse: true)", Here());
+    }
+
+    // without a projection, the points are as given, so a false easting/northing would be in the spec only
+    if (!projected_ && (false_.X() != 0. || false_.Y() != 0.)) {
+        throw exception::SpecError("RegularXY: {false_xy: [x, y], projection: {...}} expected", Here());
+    }
 }
 
 
@@ -102,45 +161,42 @@ const std::string& RegularXY::type() const {
 }
 
 
-Point RegularXY::first_point() const {
-    ASSERT(!empty());
-    return projection().inv(PointXY{x().values().front(), y().values().front()});
-}
-
-
-Point RegularXY::last_point() const {
-    ASSERT(!empty());
-    return projection().inv(PointXY{x().values().back(), y().values().back()});
-}
-
-
 Grid::BoundingBox* RegularXY::calculate_bbox() const {
-    return area::BoundingBox::make_from_projection(PointXY{x_.min(), y_.min()}, PointXY{x_.max(), y_.max()},
-                                                   projection())
+    if (!projected_) {
+        return new BoundingBox;  // (x, y) points, not geographic
+    }
+
+    return area::BoundingBox::make_from_projection(PointXY{x_.min(), y_.min()} - false_,
+                                                   PointXY{x_.max(), y_.max()} - false_, projection())
         .release();
 }
 
 
-void RegularXY::fill_spec(spec::Custom& custom) const {
-    Regular::fill_spec(custom);
-
-    // NOTE: 'type' is required, a 'grid' of two values is otherwise taken for a regular_ll's increments
-    custom.set("type", type());
-    custom.set("grid", std::vector<double>{std::abs(dx()), std::abs(dy())});
-    custom.set("shape", std::vector<long>{static_cast<long>(nx()), static_cast<long>(ny())});
-
-    // NOTE: the grid is defined on the projection plane, unlike the geographic 'area' set above
-    custom.set("bounding_box_xy", std::vector<double>{x_.min(), y_.min(), x_.max(), y_.max()});
+Point RegularXY::point_xy(double x, double y) const {
+    const PointXY p{x, y};
+    return projected_ ? projection().fwd(p - false_) : p;
 }
 
 
-// ---
+void RegularXY::fill_spec(spec::Custom& custom) const {
+    custom.set("x", range_spec(x_));
+    custom.set("y", range_spec(y_));
+
+    if (false_.X() != 0. || false_.Y() != 0.) {
+        custom.set("false_xy", std::vector<double>{false_.X(), false_.Y()});
+    }
+
+    if (projected_) {
+        projection().fill_grid_spec(custom);
+    }
+
+    if (scan().order() != order::RegularScan::order_default()) {
+        custom.set("order", scan().order());
+    }
+}
 
 
 static const GridRegisterType<RegularXY> GRIDTYPE("regular_xy");
-
-// static const GridRegisterType<RegularXY> GRID2("lambert");
-// static const GridRegisterType<RegularXY> GRID3("lambert_lam");
 
 
 }  // namespace eckit::geo::grid::regular

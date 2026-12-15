@@ -5,6 +5,7 @@
 #include <cmath>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "eckit/geo/Exceptions.h"
 #include "eckit/geo/Figure.h"
@@ -14,6 +15,7 @@
 #include "eckit/geo/figure/Sphere.h"
 #include "eckit/geo/figure/SphereT.h"
 #include "eckit/geo/figure/UnitSphere.h"
+#include "eckit/geo/projection/ToFromXYZ.h"
 #include "eckit/spec/Custom.h"
 #include "eckit/testing/Test.h"
 #include "eckit/types/FloatCompare.h"
@@ -67,6 +69,29 @@ CASE("Oblate spheroid") {
     EXPECT(types::is_strictly_greater(e, 0.));
 
     EXPECT(f1->spec_str() == R"({"figure":{"a":1,"b":0.5}})");
+}
+
+
+CASE("Figure: spec, and as part of a projection's") {
+    struct test_t {
+        std::string figure;
+        std::string spec;
+        std::string projection_spec;
+    };
+
+    for (const auto& test : std::vector<test_t>{
+             {"{figure: earth}", R"({"figure":"earth"})", "{}"},
+             {"{figure: grib1}", R"({"figure":"grib1"})", "{}"},
+             {"{figure: wgs84}", R"({"figure":"wgs84"})", R"({"figure":"wgs84"})"},
+             {"{R: 1}", R"({"figure":{"r":1}})", R"({"figure":{"r":1}})"},
+         }) {
+        F figure(FigureFactory::make_from_string(test.figure));
+        EXPECT(figure->spec_str() == test.spec);
+
+        spec::Custom projection_spec;
+        figure->fill_projection_spec(projection_spec);
+        EXPECT(projection_spec.str() == test.projection_spec);
+    }
 }
 
 
@@ -125,7 +150,7 @@ CASE("Figure::proj_str") {
     };
 
     for (const auto& test : tests) {
-        EXPECT_EQUAL(F(FigureFactory::build(test.spec))->proj_str(), test.proj_str);
+        EXPECT(F(FigureFactory::build(test.spec))->proj_str() == test.proj_str);
     }
 }
 
@@ -146,12 +171,12 @@ CASE("Unit Sphere") {
 
 
     SECTION("north pole") {
-        EXPECT(points_equal(s1._convertSphericalToCartesian({0., 90.}), PointXYZ{0, 0, R}));
+        EXPECT(points_equal(projection::ToFromXYZ::to_xyz(R, {0., 90.}), PointXYZ{0, 0, R}));
     }
 
 
     SECTION("south pole") {
-        EXPECT(points_equal(s1._convertSphericalToCartesian({0., -90.}), PointXYZ{0, 0, -R}));
+        EXPECT(points_equal(projection::ToFromXYZ::to_xyz(R, {0., -90.}), PointXYZ{0, 0, -R}));
     }
 
 
@@ -178,59 +203,59 @@ CASE("Unit Sphere") {
 
 
     SECTION("area hemispheres") {
-        auto area_hemisphere_north = s1._area({90., -180., 0., 180.});
-        auto area_hemisphere_south = s1._area({0., -180., -90., 180.});
+        auto area_hemisphere_north = s1.area({90., -180., 0., 180.});
+        auto area_hemisphere_south = s1.area({0., -180., -90., 180.});
 
-        EXPECT(area_hemisphere_north == 0.5 * s1.area());
-        EXPECT(area_hemisphere_north == area_hemisphere_south);
+        EXPECT(types::is_approximately_equal(area_hemisphere_north, 0.5 * s1.area()));
+        EXPECT(types::is_approximately_equal(area_hemisphere_north, area_hemisphere_south));
     }
 
 
     SECTION("lon 0 (quadrant)") {
-        EXPECT(points_equal(s1._convertSphericalToCartesian({0., 0.}), PointXYZ{R, 0, 0}));
-        EXPECT(points_equal(s1._convertSphericalToCartesian({-360., 0.}), PointXYZ{R, 0, 0}));
+        EXPECT(points_equal(projection::ToFromXYZ::to_xyz(R, {0., 0.}), PointXYZ{R, 0, 0}));
+        EXPECT(points_equal(projection::ToFromXYZ::to_xyz(R, {-360., 0.}), PointXYZ{R, 0, 0}));
     }
 
 
     SECTION("lon 90 (quadrant)") {
-        EXPECT(points_equal(s1._convertSphericalToCartesian({90., 0.}), PointXYZ{0, R, 0}));
-        EXPECT(points_equal(s1._convertSphericalToCartesian({-270., 0.}), PointXYZ{0, R, 0}));
+        EXPECT(points_equal(projection::ToFromXYZ::to_xyz(R, {90., 0.}), PointXYZ{0, R, 0}));
+        EXPECT(points_equal(projection::ToFromXYZ::to_xyz(R, {-270., 0.}), PointXYZ{0, R, 0}));
     }
 
 
     SECTION("lon 180 (quadrant)") {
-        EXPECT(points_equal(s1._convertSphericalToCartesian({180., 0.}), PointXYZ{-R, 0, 0}));
-        EXPECT(points_equal(s1._convertSphericalToCartesian({-180., 0.}), PointXYZ{-R, 0, 0}));
+        EXPECT(points_equal(projection::ToFromXYZ::to_xyz(R, {180., 0.}), PointXYZ{-R, 0, 0}));
+        EXPECT(points_equal(projection::ToFromXYZ::to_xyz(R, {-180., 0.}), PointXYZ{-R, 0, 0}));
     }
 
 
     SECTION("lon 270 (quadrant)") {
-        EXPECT(points_equal(s1._convertSphericalToCartesian({270., 0.}), PointXYZ{0, -R, 0}));
-        EXPECT(points_equal(s1._convertSphericalToCartesian({-90., 0.}), PointXYZ{0, -R, 0}));
+        EXPECT(points_equal(projection::ToFromXYZ::to_xyz(R, {270., 0.}), PointXYZ{0, -R, 0}));
+        EXPECT(points_equal(projection::ToFromXYZ::to_xyz(R, {-90., 0.}), PointXYZ{0, -R, 0}));
     }
 
 
     SECTION("lon 45 (octant)") {
-        EXPECT(points_equal(s1._convertSphericalToCartesian({45., 0.}), PointXYZ{L, L, 0}));
-        EXPECT(points_equal(s1._convertSphericalToCartesian({-315., 0.}), PointXYZ{L, L, 0}));
+        EXPECT(points_equal(projection::ToFromXYZ::to_xyz(R, {45., 0.}), PointXYZ{L, L, 0}));
+        EXPECT(points_equal(projection::ToFromXYZ::to_xyz(R, {-315., 0.}), PointXYZ{L, L, 0}));
     }
 
 
     SECTION("lon 135 (octant)") {
-        EXPECT(points_equal(s1._convertSphericalToCartesian({135., 0.}), PointXYZ{-L, L, 0}));
-        EXPECT(points_equal(s1._convertSphericalToCartesian({-225., 0.}), PointXYZ{-L, L, 0}));
+        EXPECT(points_equal(projection::ToFromXYZ::to_xyz(R, {135., 0.}), PointXYZ{-L, L, 0}));
+        EXPECT(points_equal(projection::ToFromXYZ::to_xyz(R, {-225., 0.}), PointXYZ{-L, L, 0}));
     }
 
 
     SECTION("lon 225 (octant)") {
-        EXPECT(points_equal(s1._convertSphericalToCartesian({225., 0.}), PointXYZ{-L, -L, 0}));
-        EXPECT(points_equal(s1._convertSphericalToCartesian({-135., 0.}), PointXYZ{-L, -L, 0}));
+        EXPECT(points_equal(projection::ToFromXYZ::to_xyz(R, {225., 0.}), PointXYZ{-L, -L, 0}));
+        EXPECT(points_equal(projection::ToFromXYZ::to_xyz(R, {-135., 0.}), PointXYZ{-L, -L, 0}));
     }
 
 
     SECTION("lon 315 (octant)") {
-        EXPECT(points_equal(s1._convertSphericalToCartesian({315., 0.}), PointXYZ{L, -L, 0}));
-        EXPECT(points_equal(s1._convertSphericalToCartesian({-45., 0.}), PointXYZ{L, -L, 0}));
+        EXPECT(points_equal(projection::ToFromXYZ::to_xyz(R, {315., 0.}), PointXYZ{L, -L, 0}));
+        EXPECT(points_equal(projection::ToFromXYZ::to_xyz(R, {-45., 0.}), PointXYZ{L, -L, 0}));
     }
 
 
@@ -238,8 +263,8 @@ CASE("Unit Sphere") {
         // Default behavior throws
         EXPECT_THROWS_AS(PointLonLat::assert_latitude_range(PointLonLat(0., 100.)), BadValue);
 
-        auto p = s1._convertSphericalToCartesian(PointLonLat::make(0., 100.), 0.);
-        auto q = s1._convertSphericalToCartesian(PointLonLat::make(180., 80.), 0.);
+        auto p = projection::ToFromXYZ::to_xyz(R, PointLonLat::make(0., 100.), 0.);
+        auto q = projection::ToFromXYZ::to_xyz(R, PointLonLat::make(180., 80.), 0.);
 
         // sin(x) and sin(pi-x) are not bitwise identical
         EXPECT(types::is_approximately_equal(p.X(), q.X()));
@@ -252,8 +277,8 @@ CASE("Unit Sphere") {
         // Default behavior throws
         EXPECT_THROWS_AS(PointLonLat::assert_latitude_range(PointLonLat(15., 290.)), BadValue);
 
-        auto p = s1._convertSphericalToCartesian(PointLonLat::make(15., 290.), 0.);
-        auto q = s1._convertSphericalToCartesian(PointLonLat::make(15., -70.), 0.);
+        auto p = projection::ToFromXYZ::to_xyz(R, PointLonLat::make(15., 290.), 0.);
+        auto q = projection::ToFromXYZ::to_xyz(R, PointLonLat::make(15., -70.), 0.);
 
         // sin(x) and sin(pi-x) are not bitwise identical
         EXPECT(types::is_approximately_equal(p.X(), q.X()));
@@ -266,8 +291,8 @@ CASE("Unit Sphere") {
         // Default behavior throws
         EXPECT_THROWS_AS(PointLonLat::assert_latitude_range(PointLonLat(45., -120.)), BadValue);
 
-        auto p = s1._convertSphericalToCartesian(PointLonLat::make(45., -120.), 0.);
-        auto q = s1._convertSphericalToCartesian(PointLonLat::make(225., -60.), 0.);
+        auto p = projection::ToFromXYZ::to_xyz(R, PointLonLat::make(45., -120.), 0.);
+        auto q = projection::ToFromXYZ::to_xyz(R, PointLonLat::make(225., -60.), 0.);
 
         // sin(x) and sin(pi-x) are not bitwise identical
         EXPECT(types::is_approximately_equal(p.X(), q.X()));
@@ -304,9 +329,9 @@ CASE("Two-unit Sphere") {
 
         area::BoundingBox bbox({P2.lat(), P1.lon(), P1.lat(), P2.lon()});
 
-        auto local_1 = s1._area(bbox);
-        auto local_2 = s2._area(bbox);
-        EXPECT(4. * local_1 == local_2);
+        auto local_1 = s1.area(bbox);
+        auto local_2 = s2.area(bbox);
+        EXPECT(types::is_approximately_equal(4. * local_1, local_2));
     }
 }
 

@@ -6,11 +6,7 @@
 
 #include "eckit/geo/Point.h"
 #include "eckit/geo/figure/Sphere.h"
-
-
-namespace eckit::geo::area {
-class BoundingBox;
-}
+#include "eckit/geo/projection/ToFromXYZ.h"
 
 
 namespace eckit::geo::figure {
@@ -33,15 +29,8 @@ public:
 
     bool is_default() const override { return DATUM::default_figure; }
 
-    /// Surface area [L^2]
-    double area() const override { return _area(); }
-
-    /// Surface area between parallels and meridians [L^2]
-    double area(const area::BoundingBox& bbox) const override { return _area(bbox); }
-
     // -- Class methods
 
-    /// Sphere radius
     inline static double radius() { return DATUM::radius; }
 
     /// Great-circle central angle between two points [radian]
@@ -62,20 +51,16 @@ public:
         return Sphere::distance(DATUM::radius, A, B);
     }
 
-    /// Surface area [L^2]
-    inline static double _area() { return Sphere::area(DATUM::radius); }
+    // -- Deprecated
 
-    /// Surface area between parallels and meridians [L^2]
-    inline static double _area(const area::BoundingBox& bbox) { return Sphere::area(DATUM::radius, bbox); }
-
-    /// Convert spherical to Cartesian coordinates
-    inline static PointXYZ _convertSphericalToCartesian(const PointLonLat& P, double height = 0.) {
-        return Sphere::convertSphericalToCartesian(DATUM::radius, P, height);
+    [[deprecated("use projection::ToFromXYZ::to_xyz")]] inline static PointXYZ _convertSphericalToCartesian(
+        const PointLonLat& P, double height = 0.) {
+        return projection::ToFromXYZ::to_xyz(DATUM::radius, P, height);
     }
 
-    /// Convert Cartesian to spherical coordinates
-    inline static PointLonLat _convertCartesianToSpherical(const PointXYZ& P) {
-        return Sphere::convertCartesianToSpherical(DATUM::radius, P);
+    [[deprecated("use projection::ToFromXYZ::to_lonlat")]] inline static PointLonLat _convertCartesianToSpherical(
+        const PointXYZ& P) {
+        return projection::ToFromXYZ::to_lonlat(P);
     }
 };
 

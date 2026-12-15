@@ -4,42 +4,43 @@
 
 #pragma once
 
-#include <memory>
 #include <string>
+#include <vector>
 
 #include "eckit/geo/Figure.h"
 #include "eckit/geo/Point.h"
-#include "eckit/geo/Projection.h"
-#include "eckit/geo/figure/Earth.h"
+#include "eckit/geo/projection/ToFromXYZ.h"
 
 
 namespace eckit::geo::projection {
 
 
 /// Calculate coordinates of a point on a sphere or spheroid, in [x, y, z]
-class LonLatToXYZ : public Projection {
+class LonLatToXYZ : public ToFromXYZ {
 public:
 
     // -- Constructors
 
     explicit LonLatToXYZ(Figure* = nullptr);
 
-    explicit LonLatToXYZ(double R);
-    explicit LonLatToXYZ(double a, double b);
-
     explicit LonLatToXYZ(const Spec&);
 
     // -- Methods
 
-    inline PointXYZ fwd(const PointLonLat& p) const { return (*impl_)(p); }
-    inline PointLonLat inv(const PointXYZ& q) const { return (*impl_)(q); }
+    using Projection::fwd;
+    using Projection::inv;
+
+    PointXYZ fwd(const PointLonLat& p) const { return to_xyz(p); }
+
+    /// On a sphere only
+    PointLonLat inv(const PointXYZ&) const;
 
     // -- Overridden methods
 
     const std::string& type() const override;
 
-    inline Point fwd(const Point& p) const override { return (*impl_)(std::get<PointLonLat>(p)); }
-    inline Point inv(const Point& q) const override { return (*impl_)(std::get<PointXYZ>(q)); }
+    Point fwd(const Point& p) const override { return fwd(std::get<PointLonLat>(p)); }
+    Point inv(const Point& q) const override { return inv(std::get<PointXYZ>(q)); }
 
 protected:
 
@@ -47,26 +48,8 @@ protected:
 
     void fill_spec(spec::Custom&) const override;
 
-private:
-
-    // -- Types
-
-    struct Implementation {
-        Implementation()          = default;
-        virtual ~Implementation() = default;
-
-        Implementation(const Implementation&) = delete;
-        Implementation(Implementation&&)      = delete;
-        void operator=(const Implementation&) = delete;
-        void operator=(Implementation&&)      = delete;
-
-        virtual PointXYZ operator()(const PointLonLat&) const = 0;
-        virtual PointLonLat operator()(const PointXYZ&) const = 0;
-    };
-
-    // -- Members
-
-    std::unique_ptr<Implementation> impl_;
+    std::vector<std::vector<double>> fwd_vector(const std::vector<double>& lon, const std::vector<double>& lat,
+                                                const std::vector<double>&) const override;
 };
 
 

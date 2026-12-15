@@ -34,8 +34,6 @@ env:
 jobs:
   ci-approval:
     runs-on: ubuntu-latest
-    permissions:
-      pull-requests: write
     steps:
       - uses: ecmwf/ci-infrastructure/actions/require-ci-approval@main
 
@@ -63,7 +61,7 @@ jobs:
           client-id: ${{ vars.CI_READER_APP_CLIENT_ID }}
           private-key: ${{ secrets.CI_READER_APP_PRIVATE_KEY }}
           repositories: ecbuild,eckit,stack-dependencies
-          permissions: contents:read actions:read
+          permissions: contents:read actions:read pull-requests:read
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
@@ -99,11 +97,14 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       pull-requests: read
+      statuses: write
     outputs:
       run: ${{ steps.gate.outputs.run }}
     steps:
       - id: gate
         uses: ecmwf/ci-infrastructure/actions/hpc-gate@main
+        with:
+          enabled: ${{ vars.HPC_CI_ENABLED }}
 
   wait-build-hpc:
     needs: [ci-approval, resolve, rebuild-producers, hpc-gate]

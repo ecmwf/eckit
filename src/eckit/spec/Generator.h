@@ -12,6 +12,7 @@
 #include <ostream>
 #include <regex>
 #include <string>
+#include <utility>
 
 #include "eckit/spec/Exceptions.h"
 #include "eckit/thread/AutoLock.h"
@@ -28,6 +29,13 @@ namespace eckit::spec {
 
 //------------------------------------------------------------------------------------------------------
 
+struct lock_type {
+    explicit lock_type(Mutex& mutex) : lock_guard_{mutex} {}
+    AutoLock<Mutex> lock_guard_;
+};
+
+//------------------------------------------------------------------------------------------------------
+
 template <class C>
 class GeneratorT {
 public:
@@ -36,7 +44,7 @@ public:
 
     using generator_t = C;
     using key_t       = std::string;
-    using storage_t   = std::map<key_t, std::unique_ptr<generator_t>>;
+    using storage_t   = std::map<key_t, std::shared_ptr<generator_t>>;  // shared, so in use while unregistered
 
     // -- Constructors
 
@@ -55,14 +63,29 @@ public:
     bool exists(const key_t&) const;
     bool matches(const std::string&) const;
 
-    void regist(const key_t&, generator_t*);
+    void regist(const key_t&, std::unique_ptr<generator_t>);
     void unregist(const key_t&);
 
-    const generator_t& get(const key_t&) const;
-    const generator_t& match(const std::string&) const;
+    void replace(const key_t&, std::unique_ptr<generator_t>);
+
+    const generator_t& get(const key_t& k) const { return *get_shared(k); }
+    const generator_t& match(const std::string& k) const { return *match_shared(k); }
+
+    template <typename... Args>
+    [[nodiscard]] auto get_spec(const key_t& k, Args&&... args) const {
+        return get_shared(k)->spec(std::forward<Args>(args)...);
+    }
+
+    template <typename... Args>
+    [[nodiscard]] auto match_spec(const std::string& k, Args&&... args) const {
+        return match_shared(k)->spec(std::forward<Args>(args)...);
+    }
+
     const storage_t& store() const { return store_; }
 
     bool match(const Custom& spec, std::string& name) const {
+        lock_type lock(mutex_);
+
         auto end = store_.cend();
         auto i   = end;
         for (auto j = store_.cbegin(); j != end; ++j) {
@@ -96,6 +119,9 @@ private:
 
     // -- Methods
 
+    std::shared_ptr<const generator_t> get_shared(const key_t&) const;
+    std::shared_ptr<const generator_t> match_shared(const std::string&) const;
+
     void print(std::ostream&) const;
 
     // -- Friends
@@ -104,13 +130,6 @@ private:
         o.print(os);
         return os;
     }
-};
-
-//------------------------------------------------------------------------------------------------------
-
-struct lock_type {
-    explicit lock_type(Mutex& mutex) : lock_guard_{mutex} {}
-    AutoLock<Mutex> lock_guard_;
 };
 
 //------------------------------------------------------------------------------------------------------
@@ -139,15 +158,23 @@ bool GeneratorT<C>::matches(const std::string& k) const {
 }
 
 template <class C>
-void GeneratorT<C>::regist(const key_t& k, generator_t* c) {
+void GeneratorT<C>::regist(const key_t& k, std::unique_ptr<generator_t> c) {
     lock_type lock(mutex_);
 
     if (exists(k)) {
         throw BadParameter("Generator has already a builder for " + k, Here());
     }
 
-    ASSERT(c != nullptr);
-    store_[k].reset(c);
+    ASSERT(c);
+    store_[k] = std::move(c);
+}
+
+template <class C>
+void GeneratorT<C>::replace(const key_t& k, std::unique_ptr<generator_t> c) {
+    lock_type lock(mutex_);
+
+    ASSERT(c);
+    store_[k] = std::move(c);
 }
 
 template <class C>
@@ -163,18 +190,18 @@ void GeneratorT<C>::unregist(const key_t& k) {
 }
 
 template <class C>
-const typename GeneratorT<C>::generator_t& GeneratorT<C>::get(const key_t& k) const {
+std::shared_ptr<const typename GeneratorT<C>::generator_t> GeneratorT<C>::get_shared(const key_t& k) const {
     lock_type lock(mutex_);
 
     if (auto it = store_.find(k); it != store_.end()) {
-        return *(it->second);
+        return it->second;
     }
 
     throw BadParameter("Generator unknown: '" + k + "'", Here());
 }
 
 template <class C>
-const typename GeneratorT<C>::generator_t& GeneratorT<C>::match(const std::string& k) const {
+std::shared_ptr<const typename GeneratorT<C>::generator_t> GeneratorT<C>::match_shared(const std::string& k) const {
     lock_type lock(mutex_);
 
     auto end = store_.cend();
@@ -190,7 +217,7 @@ const typename GeneratorT<C>::generator_t& GeneratorT<C>::match(const std::strin
     }
 
     if (i != end) {
-        return *(i->second);
+        return i->second;
     }
 
     throw BadParameter("Generator unknown: '" + k + "'", Here());
@@ -272,8 +299,8 @@ struct SpecGeneratorT2 : public SpecGenerator {
 
 template <class T>
 struct ConcreteSpecGeneratorT0 final : public SpecGeneratorT0 {
-    explicit ConcreteSpecGeneratorT0(const typename SpecGeneratorT0::key_t& key) {
-        GeneratorT<SpecGeneratorT0>::instance().regist(key, this);
+    static void regist(const typename SpecGeneratorT0::key_t& key) {
+        GeneratorT<SpecGeneratorT0>::instance().regist(key, std::make_unique<ConcreteSpecGeneratorT0>());
     }
 
     [[nodiscard]] Spec* spec() const override { return T::spec(); }
@@ -283,8 +310,8 @@ struct ConcreteSpecGeneratorT0 final : public SpecGeneratorT0 {
 
 template <class T, typename ARG1>
 struct ConcreteSpecGeneratorT1 final : public SpecGeneratorT1<ARG1> {
-    explicit ConcreteSpecGeneratorT1(const typename SpecGeneratorT1<ARG1>::key_t& key) {
-        GeneratorT<SpecGeneratorT1<ARG1>>::instance().regist(key, this);
+    static void regist(const typename SpecGeneratorT1<ARG1>::key_t& key) {
+        GeneratorT<SpecGeneratorT1<ARG1>>::instance().regist(key, std::make_unique<ConcreteSpecGeneratorT1>());
     }
 
     [[nodiscard]] Spec* spec(typename SpecGeneratorT1<ARG1>::arg1_t p1) const override { return T::spec(p1); }
@@ -294,8 +321,8 @@ struct ConcreteSpecGeneratorT1 final : public SpecGeneratorT1<ARG1> {
 
 template <class T, typename ARG1, typename ARG2>
 struct ConcreteSpecGeneratorT2 final : public SpecGeneratorT2<ARG1, ARG2> {
-    explicit ConcreteSpecGeneratorT2(const typename SpecGeneratorT2<ARG1, ARG2>::key_t& key) {
-        GeneratorT<SpecGeneratorT2<ARG1, ARG2>>::instance().regist(key, this);
+    static void regist(const typename SpecGeneratorT2<ARG1, ARG2>::key_t& key) {
+        GeneratorT<SpecGeneratorT2<ARG1, ARG2>>::instance().regist(key, std::make_unique<ConcreteSpecGeneratorT2>());
     }
 
     [[nodiscard]] Spec* spec(typename SpecGeneratorT1<ARG1>::arg1_t p1,

@@ -4,47 +4,37 @@
 
 #pragma once
 
-#define ECKIT_GEO_ECKIT_THREADS
-
-#if defined(ECKIT_GEO_ECKIT_THREADS)
-#include "eckit/thread/AutoLock.h"
-#include "eckit/thread/Mutex.h"
-#else
-#include <mutex>
-#endif
+#include "eckit/cache/mutex.h"
 
 
 namespace eckit::geo::util {
 
 
-#if defined(ECKIT_GEO_ECKIT_THREADS)
+using eckit::cache::util::call_once;
+using eckit::cache::util::lock_guard;
+using eckit::cache::util::once_flag;
+using eckit::cache::util::recursive_mutex;
 
 
-using recursive_mutex = eckit::Mutex;
+/**
+ * Lock of a mutex by Tag (e.g. a type local to a file), the mutex never destroyed so it can be used from the static
+ * initialisation and destruction of other translation units
+ */
+template <typename Tag>
+class lock_type {
+public:
 
-template <typename T>
-using lock_guard = typename eckit::AutoLock<T>;
+    lock_type() : lock_(mutex()) {}
 
-struct once_flag {
-    pthread_once_t once_ = PTHREAD_ONCE_INIT;
+private:
+
+    static recursive_mutex& mutex() {
+        static auto* mutex = new recursive_mutex;
+        return *mutex;
+    }
+
+    lock_guard<recursive_mutex> lock_;
 };
-
-template <class Callable>
-inline void call_once(once_flag& flag, Callable&& fun) {
-    pthread_once(&(flag.once_), fun);
-}
-
-
-#else
-
-
-using std::call_once;
-using std::lock_guard;
-using std::once_flag;
-using std::recursive_mutex;
-
-
-#endif
 
 
 }  // namespace eckit::geo::util

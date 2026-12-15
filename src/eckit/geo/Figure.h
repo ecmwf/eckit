@@ -15,7 +15,6 @@ namespace geo {
 namespace area {
 class BoundingBox;
 }
-class Projection;
 }  // namespace geo
 namespace spec {
 class Custom;
@@ -37,6 +36,43 @@ public:
 
     using builder_t = BuilderT0<Figure>;
     using Spec      = spec::Spec;
+
+    /**
+     * @brief Functions of latitude [radian] for conformal projections, on an ellipsoid
+     * @ref Map Projections: A Working Manual, John P. Snyder (1987)
+     */
+    class Conformal {
+    public:
+
+        explicit Conformal(double e) : e_(e) {}
+
+        double m(double phi) const;
+        double t(double phi) const;
+        double phi(double t) const;
+
+    private:
+
+        const double e_;
+    };
+
+    /**
+     * @brief Functions of latitude [radian] for equal-area projections, on an ellipsoid
+     * @ref Map Projections: A Working Manual, John P. Snyder (1987)
+     */
+    class Authalic {
+    public:
+
+        explicit Authalic(double e);
+
+        double q(double sinphi) const;
+        double phi(double q) const;
+        double qp() const { return qp_; }
+
+    private:
+
+        const double e_;
+        const double qp_;  // q at the poles
+    };
 
     // -- Constructors
 
@@ -64,40 +100,45 @@ public:
     virtual double b() const;
 
     /// Surface area [L^2]
-    virtual double area() const;
+    double area() const;
 
     /// Surface area between parallels and meridians [L^2]
-    virtual double area(const area::BoundingBox&) const;
+    double area(const area::BoundingBox&) const;
 
     [[nodiscard]] spec::Custom* spec() const;
     std::string spec_str() const;
     std::string proj_str() const;
 
+    /// Spec on its own
+    virtual void fill_spec(spec::Custom&) const;
+
+    /// Spec as part of a projection's: nothing for the default figure
+    void fill_projection_spec(spec::Custom&) const;
+
     bool spherical() const;
     double eccentricity() const;
     double flattening() const;
+
+    Conformal conformal() const { return Conformal(eccentricity()); }
+    Authalic authalic() const { return Authalic(eccentricity()); }
 
     virtual bool is_default() const;
 
 private:
 
-    // -- Methods
-
-    virtual void fill_spec(spec::Custom&) const;
-
     // -- Friends
 
     friend bool operator==(const Figure& a, const Figure& b);
     friend bool operator!=(const Figure& a, const Figure& b) { return !(a == b); }
-
-    friend class Grid;
-    friend class Projection;
 };
 
 
 struct FigureFactory {
     /// Build the spec's figure, or the default one if the spec doesn't describe any
     [[nodiscard]] static Figure* build(const Figure::Spec&);
+
+    /// Build a copy of a figure (from its spec)
+    [[nodiscard]] static Figure* build(const Figure&);
     [[nodiscard]] static Figure* make_from_string(const std::string&);
     [[nodiscard]] static const Figure* make_default();
 

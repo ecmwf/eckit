@@ -4,6 +4,7 @@
 list(APPEND eckit_geo_srcs
     Area.cc
     Area.h
+    Arrangement.cc
     Arrangement.h
     Container.h
     Exceptions.cc
@@ -14,14 +15,14 @@ list(APPEND eckit_geo_srcs
     GreatCircle.h
     Grid.cc
     Grid.h
-    Iterator.cc
-    Iterator.h
     LibEcKitGeo.cc
     LibEcKitGeo.h
     Point.cc
     Point.h
     PointLonLat.cc
     PointLonLat.h
+    PointLonLatH.cc
+    PointLonLatH.h
     PointLonLatR.cc
     PointLonLatR.h
     PointXY.cc
@@ -34,8 +35,6 @@ list(APPEND eckit_geo_srcs
     Range.h
     Search.cc
     Search.h
-    Shape.cc
-    Shape.h
     Trace.cc
     Trace.h
     area/BoundingBox.cc
@@ -50,17 +49,19 @@ list(APPEND eckit_geo_srcs
     area/Polygon.h
     area/library/GeoJSON.cc
     area/library/GeoJSON.h
-    cache/DiskCache.cc
-    cache/DiskCache.h
-    cache/Download.cc
+    cache/Crop.cc
+    cache/Crop.h
+    cache/CropCache.cc
+    cache/CropCache.h
     cache/Download.h
     cache/Grid.cc
     cache/Grid.h
     cache/LatitudeLongitude.cc
     cache/LatitudeLongitude.h
-    cache/MemoryCache.cc
-    cache/MemoryCache.h
     cache/RecordCache.h
+    cache/SearchCache.cc
+    cache/SearchCache.h
+    deprecated.cc
     figure/Earth.cc
     figure/Earth.h
     figure/OblateSpheroid.cc
@@ -73,6 +74,8 @@ list(APPEND eckit_geo_srcs
     figure/Sun.h
     figure/UnitSphere.cc
     figure/UnitSphere.h
+    grid/CubedSphere.cc
+    grid/CubedSphere.h
     grid/ORCA.cc
     grid/ORCA.h
     grid/Reduced.cc
@@ -83,30 +86,36 @@ list(APPEND eckit_geo_srcs
     grid/SphericalHarmonics.h
     grid/Unstructured.cc
     grid/Unstructured.h
+    grid/cubedsphere/LFRic.cc
+    grid/cubedsphere/LFRic.h
     grid/reduced/HEALPix.cc
     grid/reduced/HEALPix.h
     grid/reduced/ReducedGaussian.cc
     grid/reduced/ReducedGaussian.h
     grid/reduced/ReducedLonLat.cc
     grid/reduced/ReducedLonLat.h
+    grid/regular/IrregularLL.cc
+    grid/regular/IrregularLL.h
     grid/regular/RegularGaussian.cc
     grid/regular/RegularGaussian.h
     grid/regular/RegularLL.cc
     grid/regular/RegularLL.h
     grid/regular/RegularXY.cc
     grid/regular/RegularXY.h
+    grid/regular/SpaceView.cc
+    grid/regular/SpaceView.h
     grid/unstructured/FESOM.cc
     grid/unstructured/FESOM.h
     grid/unstructured/ICON.cc
     grid/unstructured/ICON.h
-    iterator/Reduced.cc
-    iterator/Reduced.h
-    iterator/Regular.cc
-    iterator/Regular.h
-    iterator/Unstructured.cc
-    iterator/Unstructured.h
+    grid/unstructured/UnstructuredLLH.cc
+    grid/unstructured/UnstructuredLLH.h
     order/HEALPix.cc
     order/HEALPix.h
+    order/ReducedScan.cc
+    order/ReducedScan.h
+    order/RegularScan.cc
+    order/RegularScan.h
     order/Scan.cc
     order/Scan.h
     polygon/Polygon.cc
@@ -125,12 +134,13 @@ list(APPEND eckit_geo_srcs
     projection/LambertConformalConic.h
     projection/LonLatToXYZ.cc
     projection/LonLatToXYZ.h
+    projection/LonLatHToXYZ.cc
+    projection/LonLatHToXYZ.h
     projection/Mercator.cc
     projection/Mercator.h
-    projection/None.cc
-    projection/None.h
     projection/PolarStereographic.cc
     projection/PolarStereographic.h
+    projection/Reverse.cc
     projection/Reverse.h
     projection/Rotation.cc
     projection/Rotation.h
@@ -138,20 +148,24 @@ list(APPEND eckit_geo_srcs
     projection/SpaceView.h
     projection/Stretch.cc
     projection/Stretch.h
+    projection/ToFromXYZ.cc
+    projection/ToFromXYZ.h
+    projection/TransverseMercator.cc
+    projection/TransverseMercator.h
     range/GaussianLatitude.cc
     range/GaussianLatitude.h
+    range/Irregular.cc
+    range/Irregular.h
     range/Regular.cc
     range/Regular.h
-    search/Tree.cc
-    search/Tree.h
-    search/TreeMapped.cc
-    search/TreeMapped.h
-    search/TreeMappedAnonymousMemory.cc
-    search/TreeMappedAnonymousMemory.h
-    search/TreeMappedFile.cc
-    search/TreeMappedFile.h
-    search/TreeMemory.cc
-    search/TreeMemory.h
+    range/RegularXY.cc
+    range/RegularXY.h
+    search/KDTree.cc
+    search/KDTree.h
+    search/KDTreeCache.cc
+    search/KDTreeCache.h
+    search/KDTreeMemory.cc
+    search/KDTreeMemory.h
     share/Area.cc
     share/Area.h
     share/Grid.cc
@@ -160,9 +174,8 @@ list(APPEND eckit_geo_srcs
     share/Projection.h
     util.cc
     util.h
-    util/arange.cc
-    util/gaussian_latitudes.cc
-    util/gaussian_quadrature_weights.cc
+    util/equiangular_tangents.cc
+    util/gaussian_quadrature.cc
     util/hash_vector.cc
     util/linspace.cc
     util/monotonic_crop.cc
@@ -170,7 +183,6 @@ list(APPEND eckit_geo_srcs
     util/reduced_classical_pl.cc
     util/reduced_octahedral_pl.cc
     util/reverse.cc
-    util/sincos.h
 )
 
 set(eckit_geo_include_dirs
@@ -178,8 +190,13 @@ set(eckit_geo_include_dirs
     $<BUILD_INTERFACE:${PROJECT_BINARY_DIR}/src>
 )
 
-set(eckit_geo_libs eckit_codec eckit_maths eckit_spec)
+set(eckit_geo_libs eckit_cache eckit_codec eckit_maths eckit_spec)
 set(eckit_geo_private_libs)
+
+if(eckit_HAVE_OMP)
+    list(APPEND eckit_geo_private_libs OpenMP::OpenMP_CXX)
+endif()
+
 set(eckit_GEO_SHARE_AREA "~eckit/share/eckit/geo/area.yaml")
 set(eckit_GEO_SHARE_GRID
     "~eckit/share/eckit/geo/grid.yaml"
@@ -194,20 +211,10 @@ set(eckit_GEO_SHARE_PROJECTION "~eckit/share/eckit/geo/projection.yaml")
 
 if(eckit_HAVE_PROJ)
     list(APPEND eckit_geo_srcs
-        grid/regular/SwissLV03.cc
-        grid/regular/SwissLV95.cc
         projection/PROJ.cc
         projection/PROJ.h
     )
     list(APPEND eckit_geo_private_libs PROJ::proj)
-endif()
-
-if(eckit_HAVE_ZIP)
-    list(APPEND eckit_geo_srcs
-        cache/Unzip.cc
-        cache/Unzip.h
-    )
-    list(APPEND eckit_geo_private_libs libzip::zip)
 endif()
 
 if(eckit_HAVE_GEO_AREA_SHAPEFILE)
@@ -216,6 +223,7 @@ if(eckit_HAVE_GEO_AREA_SHAPEFILE)
         area/library/Shapefile.h
     )
     list(APPEND eckit_geo_private_libs shapelib::shp)
+    list(APPEND eckit_GEO_SHARE_AREA "~eckit/share/eckit/geo/shapefile.yaml")
 endif()
 
 string(REPLACE ";" ":" eckit_GEO_SHARE_GRID "${eckit_GEO_SHARE_GRID}")

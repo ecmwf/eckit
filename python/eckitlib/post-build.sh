@@ -215,6 +215,9 @@ if [ "$(uname)" != "Darwin" ] ; then
     cd /tmp/eckit/auditwheel
     F=$(basename "$(ls ./*.whl)")
     unzip -q "$F"
+    # the original wheel must not stay in the unpacked tree, otherwise
+    # regenerate_record would list it (with a stale hash) in RECORD
+    rm "$F"
     # shellcheck disable=SC2016
     patchelf --add-rpath '$ORIGIN' eckitlib.libs/*
 
@@ -223,7 +226,6 @@ if [ "$(uname)" != "Darwin" ] ; then
     # metadata of the libs was modified above, so RECORD must be refreshed
     regenerate_record
 
-    rm "$F"
     zip -qr "$F" ./*
     rm /tmp/eckit/build/wheel/*
     mv "/tmp/eckit/auditwheel/$F" /tmp/eckit/build/wheel

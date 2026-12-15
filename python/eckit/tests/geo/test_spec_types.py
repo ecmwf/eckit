@@ -4,6 +4,7 @@
 
 import array
 
+import numpy as np
 import pytest
 from eckit.geo._eckit_geo import _spec_str
 
@@ -11,7 +12,6 @@ from eckit.geo import Area
 from eckit.geo import Figure
 from eckit.geo import Grid
 
-np = pytest.importorskip("numpy")
 
 LATS = [10.0, 20.0, 60.0]
 LONS = [0.0, 10.0, 20.0]
@@ -68,7 +68,7 @@ def test_grid_unstructured_ll_numpy_arrays():
     grid = Grid(latitudes=np.array(LATS), longitudes=np.array(LONS))
     assert grid.type == "unstructured_ll"
     assert grid.uid == reference.uid
-    assert tuple(map(list, grid.to_latlons())) == (LATS, LONS)
+    np.testing.assert_array_equal(grid.latlons(), (LATS, LONS))
 
 
 def test_grid_unstructured_ll_numpy_dict_spec():
@@ -88,7 +88,7 @@ def test_grid_unstructured_ll_numpy_dtypes(dtype):
         latitudes=np.array(LATS, dtype=dtype),
         longitudes=np.array(LONS, dtype=dtype),
     )
-    assert tuple(map(list, grid.to_latlons())) == (LATS, LONS)
+    np.testing.assert_array_equal(grid.latlons(), (LATS, LONS))
     assert grid.uid == Grid(latitudes=LATS, longitudes=LONS).uid
 
 

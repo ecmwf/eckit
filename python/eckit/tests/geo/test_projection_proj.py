@@ -332,7 +332,7 @@ def test_grid_projected(spec, proj_str, first_last):
         grids.append(Grid({**spec, "projection": dict(type="proj", source=proj_str)}))
 
     for g in grids:
-        lat, lon = g.to_latlons()
+        lat, lon = g.latlons()
         for (lat0, lon0), i in zip(first_last, (0, -1)):
             assert lat[i] == pytest.approx(lat0, abs=1e-6)
             assert (lon[i] - lon0 + 180.0) % 360.0 - 180.0 == pytest.approx(0.0, abs=1e-6)

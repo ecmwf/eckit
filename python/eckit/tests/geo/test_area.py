@@ -4,6 +4,7 @@
 
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 from eckit.geo import Area
@@ -59,8 +60,6 @@ def test_polygon():
 
 
 def test_polygon_rings():
-    np = pytest.importorskip("numpy")
-
     # rings as dicts (of lists or arrays), or grids
     first = dict(latitudes=np.array([0.5, 0.5, 10.5, 10.5]), longitudes=np.array([0.5, 10.5, 10.5, 0.5]))
     second = Grid(latitudes=[-19.5, -19.5, -10.5, -10.5], longitudes=[100.5, 110.5, 110.5, 100.5])

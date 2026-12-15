@@ -9,6 +9,8 @@ from libc.string cimport memcpy
 from libcpp.string cimport string
 from libcpp.vector cimport vector
 
+include "arrays.pxi"
+
 
 # Python-friendly spec keys
 _KEYS = {
@@ -38,16 +40,14 @@ cdef const eckit_geo_search.Grid* _grid_ptr(grid) except NULL:
 
 
 cdef eckit_geo_search.Point _point(point, height) except *:
-    cdef vector[double] c = [float(v) for v in point]
+    cdef vector[double] c = _to_vector(point)
     if height is not None:
         c.push_back(float(height))
     return eckit_geo_search.make_point(c, height is not None)
 
 
 def _arrays(*coordinates):
-    import numpy as np
-
-    arrays = [np.ascontiguousarray(c, dtype=np.float64).ravel() for c in coordinates]
+    arrays = [_contiguous(c) for c in coordinates]
     if any(a.size != arrays[0].size for a in arrays):
         raise ValueError("Search: coordinates of different sizes")
     return arrays
@@ -58,11 +58,6 @@ cdef const double* _data(const double[::1] a) noexcept nogil:
 
 
 cdef _indices(const vector[size_t]& v):
-    try:
-        import numpy as np
-    except ImportError:  # numpy is optional
-        return list(v)
-
     out = np.empty(v.size(), dtype=np.intp)
     cdef Py_ssize_t[::1] array = out
     if v.size() > 0:
@@ -70,21 +65,8 @@ cdef _indices(const vector[size_t]& v):
     return out
 
 
-cdef _doubles(const vector[double]& v):
-    try:
-        import numpy as np
-    except ImportError:  # numpy is optional
-        return list(v)
-
-    out = np.empty(v.size(), dtype=np.float64)
-    cdef double[::1] array = out
-    if v.size() > 0:
-        memcpy(&array[0], v.data(), v.size() * sizeof(double))
-    return out
-
-
-cdef _result(const eckit_geo_search.Result& r, bint distance):
-    return (_indices(r.index), _doubles(r.distance)) if distance else _indices(r.index)
+cdef _result(eckit_geo_search.Result& r, bint distance):
+    return (_indices(r.index), _to_array(r.distance)) if distance else _indices(r.index)
 
 
 cdef _nn(const eckit_geo_search.Result& r, bint distance):
@@ -96,22 +78,19 @@ cdef _nn(const eckit_geo_search.Result& r, bint distance):
 
 cdef _csr(eckit_geo_search.CSR& csr, str order, distance_floor):
     try:
-        import numpy as np
         from scipy.sparse import csr_array
     except ImportError as e:
-        raise ImportError("Search: CSR searches require numpy and scipy") from e
+        raise ImportError("Search: CSR searches require scipy") from e
 
     offsets = np.empty(csr.offsets.size(), dtype=np.intc)
     indices = np.empty(csr.size(), dtype=np.intc)
-    distances = np.empty(csr.size(), dtype=np.float64)
 
     cdef int[::1] o = offsets
     cdef int[::1] i = indices
-    cdef double[::1] d = distances
     memcpy(&o[0], csr.offsets.data(), csr.offsets.size() * sizeof(int))
     if csr.size() > 0:
         memcpy(&i[0], csr.indices.data(), csr.size() * sizeof(int))
-        memcpy(&d[0], csr.distances.data(), csr.size() * sizeof(double))
+    distances = _to_array(csr.distances)
 
     # scipy drops explicit zeros in some operations, raising zero distances keeps these
     # neighbours

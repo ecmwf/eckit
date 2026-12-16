@@ -20,6 +20,8 @@ namespace dense {
 
 static const LinearAlgebraMKL __la("mkl");
 
+void force_link_linalg_dense_mkl() {}
+
 static const MKL_INT inc           = 1;
 static const CBLAS_LAYOUT layout   = CblasColMajor;
 static const CBLAS_TRANSPOSE trans = CblasNoTrans;

@@ -141,6 +141,8 @@ void BZip2Compressor::uncompress(const void* in, size_t len, Buffer& out, size_t
 
 CompressorBuilder<BZip2Compressor> bzip2("bzip2");
 
+void force_link_compressor_bzip2() {}
+
 //----------------------------------------------------------------------------------------------------------------------
 
 }  // namespace eckit

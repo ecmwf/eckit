@@ -21,6 +21,7 @@ namespace sparse {
 
 static const LinearAlgebraHIP __la("hip");
 
+void force_link_linalg_sparse_hip() {}
 
 void LinearAlgebraHIP::print(std::ostream& out) const {
     out << "LinearAlgebraHIP[]";

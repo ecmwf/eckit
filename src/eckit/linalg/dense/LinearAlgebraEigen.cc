@@ -15,6 +15,8 @@ namespace eckit::linalg::dense {
 
 static const LinearAlgebraEigen __la("eigen");
 
+void force_link_linalg_dense_eigen() {}
+
 using vec_t = Eigen::VectorXd::MapType;
 using mat_t = Eigen::MatrixXd::MapType;
 

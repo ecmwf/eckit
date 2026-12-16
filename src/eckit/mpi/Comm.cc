@@ -17,6 +17,18 @@
 
 namespace eckit::mpi {
 
+void force_link_serial();
+#if eckit_HAVE_MPI
+void force_link_parallel();
+#endif
+
+static void force_link_comm_factories() {
+    force_link_serial();
+#if eckit_HAVE_MPI
+    force_link_parallel();
+#endif
+}
+
 constexpr bool have_parallel() {
 #if eckit_HAVE_MPI
     return true;
@@ -274,10 +286,12 @@ CommFactory::~CommFactory() {
 }
 
 Comm* CommFactory::build(std::string_view name, std::string_view builder) {
+    force_link_comm_factories();
     return CommFactories::instance().getFactory(builder).make(name);
 }
 
 Comm* CommFactory::build(std::string_view name, std::string_view builder, int comm) {
+    force_link_comm_factories();
     return CommFactories::instance().getFactory(builder).make(name, comm);
 }
 

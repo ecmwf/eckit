@@ -70,6 +70,8 @@ void SnappyCompressor::uncompress(const void* in, size_t len, Buffer& out, size_
 
 CompressorBuilder<SnappyCompressor> snappy("snappy");
 
+void force_link_compressor_snappy() {}
+
 //----------------------------------------------------------------------------------------------------------------------
 
 }  // namespace eckit

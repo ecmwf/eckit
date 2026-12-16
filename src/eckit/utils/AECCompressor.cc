@@ -170,6 +170,8 @@ void AECCompressor::uncompress(const void* in, size_t len, Buffer& out, size_t o
 
 CompressorBuilder<AECCompressor> aec("aec");
 
+void force_link_compressor_aec() {}
+
 //----------------------------------------------------------------------------------------------------------------------
 
 }  // namespace eckit

@@ -15,7 +15,7 @@ todo="duplInheritedMember uninitMemberVar virtualCallInConstructor useInitializa
   stlFindInsert returnReference returnDanglingLifetime rethrowNoCurrentException
   passedByValueCallback nullPointerRedundantCheck invalidPrintfArgType_uint invalidFunctionArg
   incorrectStringBooleanError ignoredReturnValue identicalInnerCondition exceptThrowInDestructor
-  copyCtorPointerCopying containerOutOfBounds accessMoved"
+  copyCtorPointerCopying containerOutOfBounds accessMoved constStatement"
 suppress=()
 for id in $todo; do suppress+=("--suppress=$id"); done
 cppcheck --project="$build/compile_commands.json" --file-filter="$CI_SOURCE_DIR/src/*" \

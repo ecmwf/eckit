@@ -24,6 +24,7 @@ static const LinearAlgebraTorch LA_TORCH_XPU("torch-xpu", torch::DeviceType::XPU
 static const LinearAlgebraTorch LA_TORCH_XLA("torch-xla", torch::DeviceType::XLA);
 static const LinearAlgebraTorch LA_TORCH_META("torch-meta", torch::DeviceType::Meta);
 
+void force_link_linalg_dense_torch() {}
 
 Scalar LinearAlgebraTorch::dot(const Vector& x, const Vector& y) const {
     ASSERT(x.size() == y.size());

@@ -26,6 +26,7 @@ static const LinearAlgebraTorch LA_TORCH_XPU("torch-xpu", torch::DeviceType::XPU
 static const LinearAlgebraTorch LA_TORCH_XLA("torch-xla", torch::DeviceType::XLA);
 static const LinearAlgebraTorch LA_TORCH_META("torch-meta", torch::DeviceType::Meta);
 
+void force_link_linalg_sparse_torch() {}
 
 void LinearAlgebraTorch::spmv(const SparseMatrix& A, const Vector& x, Vector& y) const {
     auto Ni = static_cast<int64_t>(A.rows());

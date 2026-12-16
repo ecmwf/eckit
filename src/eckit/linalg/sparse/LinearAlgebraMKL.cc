@@ -65,6 +65,8 @@ MKLSparseHandle createSparseMatrixHandle(const SparseMatrix& A) {
 
 static const LinearAlgebraMKL __la("mkl");
 
+void force_link_linalg_sparse_mkl() {}
+
 static const double alpha = 1.;
 static const double beta  = 0.;
 

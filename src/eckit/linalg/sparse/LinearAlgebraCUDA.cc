@@ -21,6 +21,8 @@ namespace sparse {
 
 static const LinearAlgebraCUDA __la("cuda");
 
+void force_link_linalg_sparse_cuda() {}
+
 
 void LinearAlgebraCUDA::print(std::ostream& out) const {
     out << "LinearAlgebraCUDA[]";

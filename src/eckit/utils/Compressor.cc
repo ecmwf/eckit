@@ -6,6 +6,7 @@
 #include "eckit/utils/Compressor.h"
 
 #include "eckit/config/Resource.h"
+#include "eckit/eckit_config.h"
 #include "eckit/exception/Exceptions.h"
 #include "eckit/io/Buffer.h"
 #include "eckit/thread/AutoLock.h"
@@ -13,11 +14,32 @@
 
 namespace eckit {
 
+void force_link_compressor_bzip2();
+void force_link_compressor_snappy();
+void force_link_compressor_lz4();
+void force_link_compressor_aec();
+
+static void force_link_compressors() {
+#if eckit_HAVE_BZIP2
+    force_link_compressor_bzip2();
+#endif
+#if eckit_HAVE_SNAPPY
+    force_link_compressor_snappy();
+#endif
+#if eckit_HAVE_LZ4
+    force_link_compressor_lz4();
+#endif
+#if eckit_HAVE_AEC
+    force_link_compressor_aec();
+#endif
+}
+
 //----------------------------------------------------------------------------------------------------------------------
 
 CompressorFactory::CompressorFactory() = default;
 
 CompressorFactory& CompressorFactory::instance() {
+    force_link_compressors();
     static CompressorFactory theOne;
     return theOne;
 }

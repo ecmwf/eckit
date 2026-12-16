@@ -27,6 +27,8 @@ namespace eckit::linalg::dense {
 
 static const LinearAlgebraLAPACK __la("lapack");
 
+void force_link_linalg_dense_lapack() {}
+
 static const char* trans  = "N";
 static const int inc      = 1;
 static const double alpha = 1.;

@@ -19,6 +19,7 @@ namespace dense {
 
 static const LinearAlgebraCUDA __la("cuda");
 
+void force_link_linalg_dense_cuda() {}
 
 void LinearAlgebraCUDA::print(std::ostream& out) const {
     out << "LinearAlgebraCUDA[]";

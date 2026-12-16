@@ -33,7 +33,7 @@ endif()
 
 ecbuild_add_library(
     TARGET             eckit_maths
-    TYPE               SHARED
+    TYPE               ${ECKIT_LIBRARY_TYPE}
     INSTALL_HEADERS    ALL
     HEADER_DESTINATION ${INSTALL_INCLUDE_DIR}/eckit/maths
     SOURCES            ${eckit_maths_sources}

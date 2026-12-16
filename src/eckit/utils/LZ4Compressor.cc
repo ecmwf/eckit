@@ -61,6 +61,8 @@ void LZ4Compressor::uncompress(const void* in, size_t len, Buffer& out, size_t o
 
 CompressorBuilder<LZ4Compressor> lz4("lz4");
 
+void force_link_compressor_lz4() {}
+
 //----------------------------------------------------------------------------------------------------------------------
 
 }  // namespace eckit

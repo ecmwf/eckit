@@ -816,6 +816,8 @@ eckit::SharedBuffer Parallel::broadcastFile(const PathName& filepath, size_t roo
 
 static CommBuilder<Parallel> ParallelBuilder("parallel");
 
+void force_link_parallel() {}
+
 //----------------------------------------------------------------------------------------------------------------------
 
 }  // namespace mpi

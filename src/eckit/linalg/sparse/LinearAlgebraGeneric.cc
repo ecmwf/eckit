@@ -20,6 +20,7 @@ static const LinearAlgebraGeneric __la_generic("generic");
 static const LinearAlgebraGeneric __la_openmp("openmp");
 #endif
 
+void force_link_linalg_sparse_generic() {}
 
 void LinearAlgebraGeneric::print(std::ostream& out) const {
     out << "LinearAlgebraGeneric[]";

@@ -57,7 +57,7 @@ endif()
 
 ecbuild_add_library(
     TARGET eckit_cache
-    TYPE SHARED
+    TYPE ${ECKIT_LIBRARY_TYPE}
     INSTALL_HEADERS ALL
     HEADER_DESTINATION ${INSTALL_INCLUDE_DIR}/eckit/cache
     PUBLIC_LIBS eckit

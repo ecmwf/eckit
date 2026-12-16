@@ -507,6 +507,8 @@ eckit::SharedBuffer Serial::broadcastFile(const PathName& filepath, size_t) cons
 
 static CommBuilder<Serial> SerialBuilder("serial");
 
+void force_link_serial() {}
+
 //----------------------------------------------------------------------------------------------------------------------
 
 }  // namespace eckit::mpi

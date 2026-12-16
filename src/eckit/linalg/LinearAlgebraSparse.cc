@@ -11,6 +11,44 @@
 
 namespace eckit::linalg {
 
+namespace sparse {
+void force_link_linalg_sparse_generic();
+#if eckit_HAVE_CUDA
+void force_link_linalg_sparse_cuda();
+#endif
+#if eckit_HAVE_EIGEN
+void force_link_linalg_sparse_eigen();
+#endif
+#if eckit_HAVE_HIP
+void force_link_linalg_sparse_hip();
+#endif
+#if eckit_HAVE_MKL
+void force_link_linalg_sparse_mkl();
+#endif
+#if eckit_HAVE_TORCH
+void force_link_linalg_sparse_torch();
+#endif
+}  // namespace sparse
+
+static void force_link_linalg_sparse() {
+    sparse::force_link_linalg_sparse_generic();
+#if eckit_HAVE_CUDA
+    sparse::force_link_linalg_sparse_cuda();
+#endif
+#if eckit_HAVE_EIGEN
+    sparse::force_link_linalg_sparse_eigen();
+#endif
+#if eckit_HAVE_HIP
+    sparse::force_link_linalg_sparse_hip();
+#endif
+#if eckit_HAVE_MKL
+    sparse::force_link_linalg_sparse_mkl();
+#endif
+#if eckit_HAVE_TORCH
+    sparse::force_link_linalg_sparse_torch();
+#endif
+}
+
 //-----------------------------------------------------------------------------
 
 static pthread_once_t once                            = PTHREAD_ONCE_INIT;
@@ -18,6 +56,7 @@ static BackendRegistry<LinearAlgebraSparse>* backends = nullptr;
 
 
 static void init() {
+    force_link_linalg_sparse();
     backends = new BackendRegistry<LinearAlgebraSparse>(
 #if eckit_HAVE_EIGEN
         "eigen"

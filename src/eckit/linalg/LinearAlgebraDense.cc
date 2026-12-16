@@ -11,6 +11,44 @@
 
 namespace eckit::linalg {
 
+namespace dense {
+void force_link_linalg_dense_generic();
+#if eckit_HAVE_CUDA
+void force_link_linalg_dense_cuda();
+#endif
+#if eckit_HAVE_EIGEN
+void force_link_linalg_dense_eigen();
+#endif
+#if eckit_HAVE_LAPACK
+void force_link_linalg_dense_lapack();
+#endif
+#if eckit_HAVE_MKL
+void force_link_linalg_dense_mkl();
+#endif
+#if eckit_HAVE_TORCH
+void force_link_linalg_dense_torch();
+#endif
+}  // namespace dense
+
+static void force_link_linalg_dense() {
+    dense::force_link_linalg_dense_generic();
+#if eckit_HAVE_CUDA
+    dense::force_link_linalg_dense_cuda();
+#endif
+#if eckit_HAVE_EIGEN
+    dense::force_link_linalg_dense_eigen();
+#endif
+#if eckit_HAVE_LAPACK
+    dense::force_link_linalg_dense_lapack();
+#endif
+#if eckit_HAVE_MKL
+    dense::force_link_linalg_dense_mkl();
+#endif
+#if eckit_HAVE_TORCH
+    dense::force_link_linalg_dense_torch();
+#endif
+}
+
 //-----------------------------------------------------------------------------
 
 static pthread_once_t once                           = PTHREAD_ONCE_INIT;
@@ -18,6 +56,7 @@ static BackendRegistry<LinearAlgebraDense>* backends = nullptr;
 
 
 static void init() {
+    force_link_linalg_dense();
     backends = new BackendRegistry<LinearAlgebraDense>(
 #if eckit_HAVE_MKL
         "mkl"

@@ -53,13 +53,18 @@
 
 #cmakedefine01 eckit_HAVE_CUDA
 #cmakedefine01 eckit_HAVE_CURL
+#cmakedefine01 eckit_HAVE_AEC
+#cmakedefine01 eckit_HAVE_BZIP2
 #cmakedefine01 eckit_HAVE_EIGEN
+#cmakedefine01 eckit_HAVE_HIP
 #cmakedefine01 eckit_HAVE_LAPACK
 #cmakedefine01 eckit_HAVE_LZ4
 #cmakedefine01 eckit_HAVE_MKL
 #cmakedefine01 eckit_HAVE_MPI
 #cmakedefine01 eckit_HAVE_OMP
+#cmakedefine01 eckit_HAVE_SNAPPY
 #cmakedefine01 eckit_HAVE_SSL
+#cmakedefine01 eckit_HAVE_TORCH
 #cmakedefine01 eckit_HAVE_ZIP
 
 // Have we built certain libraries

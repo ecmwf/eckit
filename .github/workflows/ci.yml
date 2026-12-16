@@ -68,15 +68,15 @@ jobs:
       - id: r
         uses: ecmwf/ci-infrastructure/actions/resolve-deps@main
         with:
-          matrix: build,build-hpc,python,rust
+          matrix: build,build-hpc,python,rust,lint
           token: ${{ steps.mint.outputs.token }}
           rebuild-missing: 'true'
-      - name: Wait for the deps of build
+      - name: Wait for the deps of build, lint
         if: steps.r.outputs.dispatch-plans == '[]'
         uses: ecmwf/ci-infrastructure/actions/wait-for-deps@main
         with:
           matrix: ${{ steps.r.outputs.json }}
-          kinds: build
+          kinds: build,lint
           token: ${{ steps.mint.outputs.token }}
     name: resolve + wait-build
 
@@ -308,6 +308,47 @@ jobs:
           package: eckit
           cmake-prefix-path: ${{ steps.deps.outputs.cmake-prefix-path }}
 
+  lint:
+    needs: [ci-approval, resolve, rebuild-producers, pre-commit]
+    name: lint (${{ matrix._resolved['job-name'] }})
+    runs-on: ${{ matrix['runs-on'] }}
+    container:
+      image: ${{ matrix.container || '' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.resolve.outputs.matrices).lint }}
+    steps:
+      - name: Announce image
+        uses: ecmwf/ci-infrastructure/actions/announce-image@main
+      - id: mint
+        uses: ecmwf/ci-infrastructure/actions/mint-token@main
+        with:
+          client-id: ${{ vars.CI_READER_APP_CLIENT_ID }}
+          private-key: ${{ secrets.CI_READER_APP_PRIVATE_KEY }}
+          repositories: ecbuild,eckit,stack-dependencies
+          permissions: contents:read actions:read
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Fetch resolved deps
+        id: deps
+        uses: ecmwf/ci-infrastructure/actions/fetch-deps@main
+        with:
+          deps-json: ${{ toJSON(matrix._resolved.deps) }}
+          token: ${{ steps.mint.outputs.token }}
+      - name: Print dependency table
+        uses: ecmwf/ci-infrastructure/actions/print-dep-table@main
+        with:
+          resolved: ${{ toJSON(matrix._resolved) }}
+      - name: Run
+        id: build
+        uses: ecmwf/ci-infrastructure/actions/run-job-script@main
+        with:
+          job-script: ${{ matrix.job-script }}
+          matrix-leg: ${{ toJSON(matrix) }}
+          package: eckit
+          cmake-prefix-path: ${{ steps.deps.outputs.cmake-prefix-path }}
+
   collect-result-hpc:
     name: collect HPC results
     if: always() && needs['hpc-gate'].outputs.run == 'true'
@@ -324,7 +365,7 @@ jobs:
   ci-result:
     name: collect results
     if: always()
-    needs: [ci-approval, hpc-gate, pre-commit, resolve, build, python, rust]
+    needs: [ci-approval, hpc-gate, pre-commit, resolve, build, python, rust, lint]
     runs-on: ubuntu-latest
     permissions:
       statuses: write

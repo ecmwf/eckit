@@ -24,7 +24,10 @@ StandardContainerAllocator::StandardContainerAllocator(Size Nr, Size Nc, const c
     }(cont)) {
     ASSERT(Nr == cont.size());
 
-    // outer and inner indices are narrowed to UIndex and Index
+    // outer and inner indices are narrowed to UIndex and Index, so their ranges are checked as Size, which holds both
+    static_assert(std::numeric_limits<SparseMatrix::UIndex>::digits <= std::numeric_limits<Size>::digits);
+    static_assert(std::numeric_limits<Index>::digits <= std::numeric_limits<Size>::digits);
+
     if (auto max = static_cast<Size>(std::numeric_limits<SparseMatrix::UIndex>::max()); max < nnz_) {
         throw OutOfRange("StandardContainerAllocator: too many non-zero entries, nnz=" + std::to_string(nnz_) +
                              ", max=" + std::to_string(max),

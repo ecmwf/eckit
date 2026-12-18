@@ -9,6 +9,8 @@
 #ifndef eckit_io_FileLock_h
 #define eckit_io_FileLock_h
 
+#include <optional>
+
 #include "eckit/filesystem/PathName.h"
 #include "eckit/io/FileLocker.h"
 
@@ -21,8 +23,9 @@ class FileLock {
 public:
 
     /// Constructor
-    /// creates the lock file if needed
-    explicit FileLock(const PathName& lockFile, bool unlink_at_destruction = false);
+    /// touches no file or directory: the directory and the lock file are created, and the file is opened, by the first
+    /// lock, lock_shared, try_lock or try_lock_shared (which throw if that fails)
+    explicit FileLock(const PathName& lockFile, bool unlink_at_destruction = false, bool ofd = false);
 
     FileLock(const FileLock&)            = delete;
     FileLock& operator=(const FileLock&) = delete;
@@ -31,14 +34,27 @@ public:
 
     ~FileLock();
 
-    void lock();
+    void lock(off_t offset = 0, off_t length = 0);
+    void lock_shared(off_t offset = 0, off_t length = 0);
+
+    bool try_lock(off_t offset = 0, off_t length = 0);
+    bool try_lock_shared(off_t offset = 0, off_t length = 0);
+
     void unlock();
 
 private:
 
+    /// Creates the directory and opens the lock file at first use, later calls reuse the open file
+    FileLocker& locker();
+
     const PathName lockFile_;
+    const bool unlink_;
+    const bool ofd_;
     int fd_;
-    FileLocker locker_;
+    std::optional<FileLocker> locker_;
+
+    off_t offset_ = 0;
+    off_t length_ = 0;
 };
 
 //----------------------------------------------------------------------------------------------------------------------

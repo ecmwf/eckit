@@ -1,0 +1,73 @@
+{# SPDX-FileCopyrightText: 1996- European Centre for Medium-Range Weather Forecasts (ECMWF)
+   SPDX-License-Identifier: Apache-2.0
+
+   The lint lanes of .github/workflows/ci.yml and the analysis lanes of
+   .github/workflows/analysis.yml; `options` names both the CMake preset and the
+   analysis. No c-flags: a -DCMAKE_CXX_FLAGS here would replace the preset's. #}
+{% extends "ci-infrastructure/cmake-runner.sh.j2" %}
+{% block build %}
+status=0
+{% if options == "cppcheck" %}
+# Findings not yet fixed; each fix drops its id.
+todo="duplInheritedMember uninitMemberVar virtualCallInConstructor useInitializationList stlIfStrFind stlcstrParam
+  passedByValue uselessCallsSubstr iterateByValue postfixOperator noOperatorEq noCopyConstructor
+  uninitMemberVarPrivate invalidPointerCast invalidContainer syntaxError stlcstrConstructor
+  stlFindInsert returnReference returnDanglingLifetime rethrowNoCurrentException
+  passedByValueCallback nullPointerRedundantCheck invalidPrintfArgType_uint invalidFunctionArg
+  incorrectStringBooleanError ignoredReturnValue identicalInnerCondition exceptThrowInDestructor
+  copyCtorPointerCopying containerOutOfBounds accessMoved constStatement"
+suppress=()
+for id in $todo; do suppress+=("--suppress=$id"); done
+cppcheck --project="$build/compile_commands.json" --file-filter="$CI_SOURCE_DIR/src/*" \
+  --enable=warning,performance,portability --inline-suppr --suppress=missingIncludeSystem "${suppress[@]}" \
+  -j "$jobs" --template=gcc --error-exitcode=1 --output-file="$build/cppcheck.txt" || status=$?
+cat "$build/cppcheck.txt"
+{% else %}
+# Keep going, so a -Werror build reports every failing translation unit.
+case "$(sed -n 's/^CMAKE_GENERATOR:INTERNAL=//p' "$build/CMakeCache.txt")" in
+  Ninja*) keep_going="-k 0" ;;
+  *Makefiles) keep_going="-k" ;;
+  *) keep_going="" ;;
+esac
+# shellcheck disable=SC2086
+cmake --build "$build" --parallel "$jobs" -- $keep_going 2>&1 | tee "$build/build.log" || status=$?
+echo "Warnings by flag:"
+grep -o '\[-W[^]]*\]' "$build/build.log" | sort | uniq -c | sort -rn || true
+{% if options == "clang-tidy" %}
+[ "$status" -eq 0 ]
+run-clang-tidy-18 -p "$build" -clang-tidy-binary "$(command -v clang-tidy-18)" -quiet -j "$jobs" \
+  -header-filter="^$CI_SOURCE_DIR/src/" "^$CI_SOURCE_DIR/src/" 2>&1 | tee "$build/clang-tidy.log" || status=$?
+{% endif %}
+{% endif %}
+[ "$status" -eq 0 ]
+{% endblock %}
+{% block test %}
+{% if options == "asan-ubsan" %}
+export UBSAN_OPTIONS=print_stacktrace=1
+{% endif %}
+{% if options == "coverage" %}
+# Report only: test failures are the other lanes' business.
+ctest --test-dir "$build" --output-on-failure -j "$test_jobs" || true
+mkdir -p "$build/coverage"
+gcovr --root "$CI_SOURCE_DIR" --object-directory "$build" --filter "$CI_SOURCE_DIR/src/" \
+  --gcov-executable {{ c_compiler_binary | replace("gcc", "gcov") | sh }} -j "$jobs" --print-summary \
+  --gcov-ignore-errors=no_working_dir_found --gcov-ignore-parse-errors=negative_hits.warn_once_per_file \
+  --html-details "$build/coverage/index.html" --cobertura "$build/coverage/coverage.xml"
+{% elif options == "valgrind" %}
+ctest --test-dir "$build" --output-on-failure -j "$test_jobs" -T memcheck \
+  --overwrite MemoryCheckCommandOptions="--error-exitcode=1 -q"
+{% else %}
+wrap=""
+{% if options in ("asan-ubsan", "tsan") %}
+# gcc-13's sanitizers can't map their shadow memory under high-entropy ASLR
+# (Linux >= 6.5); turn it off where the container lets us.
+if setarch "$(uname -m)" -R true 2>/dev/null; then
+  wrap="setarch $(uname -m) -R"
+fi
+{% endif %}
+# shellcheck disable=SC2086
+$wrap ctest --test-dir "$build" --output-on-failure -j "$test_jobs"
+{% endif %}
+{% endblock %}
+{% block install %}
+{% endblock %}

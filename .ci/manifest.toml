@@ -283,6 +283,92 @@ rust-compiler = "rust-1.90"
 container = "eccr.ecmwf.int/public-ci-images/ubuntu24.04-gcc13-gfortran13-boost-qt6-rust1.90"
 platform = "ubuntu-24.04"
 
+# Lint and analysis: strict warnings, clang-tidy and cppcheck on every pull
+# request; valgrind, sanitizers and coverage nightly from analysis.yml.
+[packages.eckit-analysis]
+compiler-inputs = ["cxx-compiler"]
+
+[[packages.eckit-analysis.deps]]
+repo = "ecmwf/ecbuild"
+package = "ecbuild"
+ref = "develop"
+compiler-inputs = []
+build-type-input = "deps-build-type"
+
+[[packages.eckit-analysis.deps]]
+repo = "ecmwf/stack-dependencies"
+package = "lz4"
+ref = "master"
+compiler-inputs = ["cxx-compiler"]
+build-type-input = "deps-build-type"
+
+[[packages.eckit-analysis.deps]]
+repo = "ecmwf/stack-dependencies"
+package = "libaec"
+ref = "master"
+compiler-inputs = ["cxx-compiler"]
+build-type-input = "deps-build-type"
+
+[matrix.lint]
+packages = ["eckit-analysis"]
+publishes = false
+
+[matrix.lint.defaults]
+job-script = "./.ci/analysis.sh.j2"
+build-type = "Debug"
+deps-build-type = "RelWithDebInfo"
+runs-on = "ubuntu-latest"
+cxx-compiler = "g++-13"
+c-compiler = "gcc-13"
+container = "eccr.ecmwf.int/public-ci-images/ubuntu24.04-gcc13-analysis:latest"
+platform = "ubuntu-24.04"
+tests = false
+
+[[matrix.lint.include]]
+options = "strict"
+
+[[matrix.lint.include]]
+options = "strict"
+cxx-compiler = "clang++-18"
+c-compiler = "clang-18"
+container = "eccr.ecmwf.int/public-ci-images/ubuntu24.04-clang18-analysis:latest"
+
+[[matrix.lint.include]]
+options = "clang-tidy"
+cxx-compiler = "clang++-18"
+c-compiler = "clang-18"
+container = "eccr.ecmwf.int/public-ci-images/ubuntu24.04-clang18-analysis:latest"
+
+[[matrix.lint.include]]
+options = "cppcheck"
+
+[matrix.analysis]
+ci = false
+packages = ["eckit-analysis"]
+publishes = false
+
+[matrix.analysis.defaults]
+job-script = "./.ci/analysis.sh.j2"
+build-type = "Debug"
+deps-build-type = "RelWithDebInfo"
+runs-on = "ubuntu-latest"
+cxx-compiler = "g++-13"
+c-compiler = "gcc-13"
+container = "eccr.ecmwf.int/public-ci-images/ubuntu24.04-gcc13-analysis:latest"
+platform = "ubuntu-24.04"
+
+[[matrix.analysis.include]]
+options = "valgrind"
+
+[[matrix.analysis.include]]
+options = "asan-ubsan"
+
+[[matrix.analysis.include]]
+options = "tsan"
+
+[[matrix.analysis.include]]
+options = "coverage"
+
 [[trigger-downstream]]
 repo = "ecmwf/eccodes"
 ref = "develop"

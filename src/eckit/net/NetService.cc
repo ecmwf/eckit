@@ -24,8 +24,9 @@ namespace eckit::net {
 
 //----------------------------------------------------------------------------------------------------------------------
 
-/// microseconds a refused client has to send its request, before the refusal gives up on it
-static constexpr int refusalReadTimeoutUSec = 100;
+/// Time a refused client has to send its request, before the refusal gives up on it: 100 ms, in microseconds.
+/// It applies to each read from the socket.
+static constexpr int refusalReadTimeoutUSec = 100'000;
 
 //----------------------------------------------------------------------------------------------------------------------
 

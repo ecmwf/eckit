@@ -173,6 +173,25 @@ CASE("NetService limits concurrent connections served in processes") {
     checkLimits(true);
 }
 
+CASE("A refused client that does not send its request at once still gets the refusal") {
+    static ConcurrencyLimiter limiter("refuse", 1);
+    int port = startService(limiter, false);
+
+    std::string reason;
+    EXPECT(limiter.tryAcquire(reason));
+
+    TCPClient client;
+    TCPSocket& socket = client.connect("localhost", port);
+    ::usleep(20000);
+    InstantTCPStream s(socket);
+    s << int(0);
+    int pid;
+    s >> pid;
+    EXPECT_EQUAL(pid, -1);
+
+    limiter.release();
+}
+
 CASE("The slot of a killed child process is released") {
     static ConcurrencyLimiter limiter("kill", 1);
     int port = startService(limiter, true);

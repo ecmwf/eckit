@@ -22,6 +22,65 @@
       },
       "inherits": "ci",
       "name": "mpi"
+    },
+    {
+      "cacheVariables": {
+        "CMAKE_COMPILE_WARNING_AS_ERROR": "ON",
+        "CMAKE_CXX_FLAGS": "-Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wformat=2 -Wnull-dereference -Wnon-virtual-dtor -Woverloaded-virtual -Wno-unknown-warning-option -Wno-pedantic -Wno-unused-parameter -Wno-unused-variable -Wno-sign-compare -Wno-conversion -Wno-shadow -Wno-non-virtual-dtor -Wno-unused-function -Wno-class-memaccess -Wno-unused-result -Wno-overloaded-virtual -Wno-type-limits -Wno-range-loop-construct -Wno-free-nonheap-object -Wno-dangling-reference -Wno-unknown-pragmas -Wno-self-move -Wno-format-nonliteral -Wno-deprecated-declarations -Wno-inconsistent-missing-override -Wno-tautological-constant-out-of-range-compare -Wno-enum-float-conversion -D_GLIBCXX_ASSERTIONS",
+        "CMAKE_C_FLAGS": "-Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wformat=2 -Wnull-dereference -Wno-unknown-warning-option -Wno-pedantic -Wno-unused-parameter -Wno-unused-variable -Wno-sign-compare -Wno-conversion -Wno-shadow -Wno-unused-function -Wno-unused-result -Wno-type-limits -Wno-free-nonheap-object -Wno-unknown-pragmas -Wno-format-nonliteral -Wno-deprecated-declarations -Wno-strict-prototypes -Wno-tautological-constant-out-of-range-compare -Wno-enum-float-conversion",
+        "ENABLE_WARNINGS": "OFF"
+      },
+      "description": "The -Wno-* flags after the first are the warnings not yet fixed; each fix drops its flag. ENABLE_WARNINGS would append its own -Wall after them.",
+      "inherits": "ci",
+      "name": "strict"
+    },
+    {
+      "cacheVariables": {
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
+      },
+      "inherits": "ci",
+      "name": "clang-tidy"
+    },
+    {
+      "inherits": "clang-tidy",
+      "name": "cppcheck"
+    },
+    {
+      "inherits": "ci",
+      "name": "valgrind"
+    },
+    {
+      "cacheVariables": {
+        "CMAKE_CXX_FLAGS": "-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -D_GLIBCXX_ASSERTIONS",
+        "CMAKE_C_FLAGS": "-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer",
+        "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=address,undefined",
+        "CMAKE_SHARED_LINKER_FLAGS": "-fsanitize=address,undefined"
+      },
+      "inherits": "ci",
+      "name": "asan-ubsan"
+    },
+    {
+      "cacheVariables": {
+        "CMAKE_CXX_FLAGS": "-fsanitize=thread",
+        "CMAKE_C_FLAGS": "-fsanitize=thread",
+        "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=thread",
+        "CMAKE_SHARED_LINKER_FLAGS": "-fsanitize=thread"
+      },
+      "inherits": "ci",
+      "name": "tsan"
+    },
+    {
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER_LAUNCHER": "",
+        "CMAKE_CXX_FLAGS": "--coverage",
+        "CMAKE_C_COMPILER_LAUNCHER": "",
+        "CMAKE_C_FLAGS": "--coverage",
+        "CMAKE_EXE_LINKER_FLAGS": "--coverage",
+        "CMAKE_SHARED_LINKER_FLAGS": "--coverage"
+      },
+      "description": "No compiler launcher: an sccache hit restores the object without its .gcno",
+      "inherits": "ci",
+      "name": "coverage"
     }
   ],
   "version": 3
